@@ -31,7 +31,15 @@ const game = new Phaser.Game({
 // Handle used by the automated browser checks.
 (window as unknown as Record<string, unknown>).__game = game;
 
+// Only react when the box really changed: refreshing can itself trigger the
+// observer, and reacting to that would loop for ever.
+let lastBox = '';
 const resize = () => {
+  const el = document.getElementById('game');
+  const r = el?.getBoundingClientRect();
+  const box = `${Math.round(r?.width ?? window.innerWidth)}x${Math.round(r?.height ?? window.innerHeight)}`;
+  if (box === lastBox) return;
+  lastBox = box;
   game.scale.setGameSize(gameWidth(), HEIGHT);
   // Phaser remembers how big its box was; on a phone the browser bars move
   // without always telling it, and then taps land next to the buttons.
@@ -39,9 +47,21 @@ const resize = () => {
 };
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+// Taps land where they are drawn only while Phaser knows where its canvas
+// sits; refreshing is cheap and never changes the size, so it is safe to do
+// whenever anything around the canvas moves.
+const refresh = () => game.scale.refresh();
 const holder = document.getElementById('game');
-if (holder && 'ResizeObserver' in window) new ResizeObserver(resize).observe(holder);
+if ('ResizeObserver' in window) {
+  if (holder) new ResizeObserver(resize).observe(holder);
+  new ResizeObserver(refresh).observe(game.canvas);
+}
 window.visualViewport?.addEventListener('resize', resize);
+window.visualViewport?.addEventListener('scroll', refresh);
+window.addEventListener('pageshow', refresh);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+});
 
 // Fullscreen (and landscape lock where the browser allows it) for phones.
 const goFullscreen = () => {

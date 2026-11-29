@@ -12,7 +12,7 @@ import {
   drawBall, drawBallTrail, drawCharacter, drawNetBulge, drawPickup, drawSlideMark, drawStadium,
   newAnim, stepAnim, type Anim,
 } from './render';
-import { FONT, bigButton, setButtonLabel } from './ui';
+import { FONT, bigButton, destroyLayer, setButtonLabel, showLayer } from './ui';
 
 const JOY_R = 72;
 
@@ -281,6 +281,8 @@ export class MatchScene extends Phaser.Scene {
       onClick: () => this.quitToMenu(),
     });
     this.pauseLayer.add([panel, title, note, resume, sound, quit]);
+    // Built while hidden: its tap zones must start switched off.
+    showLayer(this.pauseLayer, this.pauseLayer.visible);
     this.refreshSoundLabel();
   }
 
@@ -321,15 +323,16 @@ export class MatchScene extends Phaser.Scene {
       onClick: () => this.closeHelp(),
     }));
     this.helpLayer.add(items);
+    showLayer(this.helpLayer, this.helpLayer.visible);
   }
 
   private openHelp(): void {
-    this.helpLayer.setVisible(true);
+    showLayer(this.helpLayer, true);
     this.setPaused(true);
   }
 
   private closeHelp(): void {
-    this.helpLayer.setVisible(false);
+    showLayer(this.helpLayer, false);
     try {
       localStorage.setItem('bm-seen-help', '1');
     } catch {
@@ -345,7 +348,7 @@ export class MatchScene extends Phaser.Scene {
   private setPaused(v: boolean): void {
     if (this.state.phase === 'over') return;
     this.paused = v;
-    this.pauseLayer.setVisible(v);
+    showLayer(this.pauseLayer, v);
     this.refreshSoundLabel();
     if (v) {
       this.keys.clear();
@@ -545,12 +548,12 @@ export class MatchScene extends Phaser.Scene {
     if (this.pauseLayer) {
       const wasPaused = this.pauseLayer.visible;
       const wasHelp = this.helpLayer.visible;
-      this.pauseLayer.destroy(true);
-      this.helpLayer.destroy(true);
+      destroyLayer(this.pauseLayer);
+      destroyLayer(this.helpLayer);
       this.buildPauseMenu();
       this.buildHelp();
-      this.pauseLayer.setVisible(wasPaused);
-      this.helpLayer.setVisible(wasHelp);
+      showLayer(this.pauseLayer, wasPaused);
+      showLayer(this.helpLayer, wasHelp);
     }
     this.abilityText.setPosition(w / 2, h / 2 + 120);
     // Kept in the bottom-right corner, clear of the goal mouth.
@@ -923,7 +926,7 @@ export class MatchScene extends Phaser.Scene {
       onClick: () => this.quitToMenu(),
     }));
     this.endLayer.add(parts);
-    this.endLayer.setVisible(true);
+    showLayer(this.endLayer, true);
   }
 
   // ----------------------------------------------------------------- draw

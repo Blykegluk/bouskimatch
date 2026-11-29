@@ -37,6 +37,7 @@ export class MenuScene extends Phaser.Scene {
   private pitchMarks: Phaser.GameObjects.Graphics[] = [];
   private lobbyOpen = false;
   private relayout?: Phaser.Time.TimerEvent;
+  private builtAt = '';
 
   constructor() {
     super('menu');
@@ -145,6 +146,7 @@ export class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.drawMarks();
+    this.builtAt = `${w}x${h}`;
     this.cameras.main.fadeIn(220, 0, 0, 0);
 
     // On a phone the address bar sliding away changes the size of the game.
@@ -168,11 +170,13 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private onResize(): void {
-    if (this.lobbyOpen) return;
+    // A refresh can fire this without anything actually changing.
+    if (this.lobbyOpen || `${this.scale.width}x${this.scale.height}` === this.builtAt) return;
     this.relayout?.remove();
     // Wait for the size to settle: it changes several times in a row.
     this.relayout = this.time.delayedCall(220, () => {
       if (this.lobbyOpen || !this.scene.isActive()) return;
+      if (`${this.scale.width}x${this.scale.height}` === this.builtAt) return;
       this.remember();
       this.scene.restart();
     });
