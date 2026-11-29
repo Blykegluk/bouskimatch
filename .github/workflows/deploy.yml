@@ -31,5 +31,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      # The deploy step sometimes lists zero artifacts a second after the
+      # upload reported success; a short wait is enough to avoid that.
+      - run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
