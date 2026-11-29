@@ -22,6 +22,16 @@ l’écran de fin les égrène un par un, et la barre de niveau se remplit — 3
 se perd jamais, et rien de tout ça ne rend plus fort contre un copain. Le niveau et le total
 sont affichés au menu, gardés dans le navigateur.
 
+## Le son
+
+`public/music.mp3` est la bande son jouée pendant les matchs (en boucle), et
+`public/goal.mp3` le cri du stade sur un but : il prend la place de la musique
+le temps qu'il dure, puis la musique repart où elle s'était arrêtée. Les deux
+viennent d'Anthony. Un bouton 🎵 à côté de la pause coupe la musique, et le
+réglage est retenu ; il est aussi dans l'écran de pause, à côté de « Son »,
+qui règle les bruitages. Les fichiers ne sont chargés qu'au premier match, donc
+le jeu s'ouvre toujours aussi vite.
+
 ## Sur le téléphone
 
 Ouvre le lien, tourne le téléphone en paysage, et touche le bouton ⛶ pour le plein écran.

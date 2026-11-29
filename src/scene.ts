@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
+import { goalRoar, holdMusic, musicOn, setMusicOn, startMusic, stopMusic } from './music';
 import { CHARACTERS, characterById, makeLineup } from './characters';
 import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net';
 import { ballsToNext, finishMatch, levelRatio, MAX_LEVEL, type MatchTally } from './progress';
@@ -60,6 +61,8 @@ export class MatchScene extends Phaser.Scene {
   private netText!: Phaser.GameObjects.Text;
   private pauseLayer!: Phaser.GameObjects.Container;
   private pauseBtn = { x: 0, y: 0, r: 30 };
+  private musicBtn = { x: 0, y: 0, r: 26 };
+  private musicIcon!: Phaser.GameObjects.Text;
   private paused = false;
   private peerGone = false;
 
@@ -216,6 +219,7 @@ export class MatchScene extends Phaser.Scene {
     this.hint = this.add.text(0, 0, '', {
       fontFamily: FONT, fontSize: '19px', color: '#eaffea', stroke: '#0b3d1a', strokeThickness: 4,
     }).setOrigin(0.5);
+    this.musicIcon = this.add.text(0, 0, '🎵', { fontFamily: FONT, fontSize: '26px' }).setOrigin(0.5);
     this.netText = this.add.text(0, 0, '', {
       fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffd23f',
       stroke: '#0b3d1a', strokeThickness: 5,
@@ -226,9 +230,11 @@ export class MatchScene extends Phaser.Scene {
     this.buildHelp();
     this.events.once('shutdown', () => {
       if (this.leaving) this.link?.close();
+      stopMusic();
     });
 
     this.cameras.main.fadeIn(220, 0, 0, 0);
+    startMusic();
     this.setupInput();
     this.layout();
     this.refreshHud();
@@ -254,33 +260,41 @@ export class MatchScene extends Phaser.Scene {
     this.pauseLayer = this.add.container(0, 0).setVisible(false).setDepth(50);
     const panel = this.add.graphics();
     panel.fillStyle(0x000000, 0.55).fillRect(0, 0, w, h);
-    panel.fillStyle(0x12612a, 0.97).fillRoundedRect(w / 2 - 260, h / 2 - 170, 520, 320, 26);
-    panel.lineStyle(6, 0xffffff, 0.9).strokeRoundedRect(w / 2 - 260, h / 2 - 170, 520, 320, 26);
+    panel.fillStyle(0x12612a, 0.97).fillRoundedRect(w / 2 - 260, h / 2 - 190, 520, 380, 26);
+    panel.lineStyle(6, 0xffffff, 0.9).strokeRoundedRect(w / 2 - 260, h / 2 - 190, 520, 380, 26);
     const online = this.role !== 'solo';
-    const title = this.add.text(w / 2, h / 2 - (online ? 130 : 118), 'Pause', {
+    const title = this.add.text(w / 2, h / 2 - (online ? 150 : 138), 'Pause', {
       fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: '#ffe14d',
       stroke: '#0b3d1a', strokeThickness: 8,
     }).setOrigin(0.5);
-    const note = this.add.text(w / 2, h / 2 - 92, online ? 'Le match continue pour ton copain !' : '', {
+    const note = this.add.text(w / 2, h / 2 - 112, online ? 'Le match continue pour ton copain !' : '', {
       fontFamily: FONT, fontSize: '22px', color: '#ffffff', stroke: '#0b3d1a', strokeThickness: 4,
     }).setOrigin(0.5);
-    const resume = bigButton(this, w / 2, h / 2 - 34, {
-      w: 420, h: 78, label: '▶  Reprendre', color: 0x2f7bff, fontSize: 34,
+    const resume = bigButton(this, w / 2, h / 2 - 56, {
+      w: 420, h: 76, label: '▶  Reprendre', color: 0x2f7bff, fontSize: 34,
       onClick: () => this.setPaused(false),
     });
-    const sound = bigButton(this, w / 2 - 110, h / 2 + 68, {
-      w: 200, h: 78, label: '', color: 0xe2a32a, fontSize: 30,
+    const music = bigButton(this, w / 2 - 110, h / 2 + 36, {
+      w: 200, h: 72, label: '', color: 0x7a5bd6, fontSize: 25,
+      onClick: () => {
+        setMusicOn(!musicOn());
+        this.refreshSoundLabel();
+      },
+    });
+    this.musicPauseBtn = music;
+    const sound = bigButton(this, w / 2 + 110, h / 2 + 36, {
+      w: 200, h: 72, label: '', color: 0xe2a32a, fontSize: 28,
       onClick: () => {
         setMuted(!isMuted());
         this.refreshSoundLabel();
       },
     });
     this.soundBtn = sound;
-    const quit = bigButton(this, w / 2 + 110, h / 2 + 68, {
-      w: 200, h: 78, label: '☰  Menu', color: 0x4ec76a, fontSize: 30,
+    const quit = bigButton(this, w / 2, h / 2 + 130, {
+      w: 420, h: 72, label: '☰  Menu', color: 0x4ec76a, fontSize: 30,
       onClick: () => this.quitToMenu(),
     });
-    this.pauseLayer.add([panel, title, note, resume, sound, quit]);
+    this.pauseLayer.add([panel, title, note, resume, music, sound, quit]);
     // Built while hidden: its tap zones must start switched off.
     showLayer(this.pauseLayer, this.pauseLayer.visible);
     this.refreshSoundLabel();
@@ -343,9 +357,13 @@ export class MatchScene extends Phaser.Scene {
 
   private refreshSoundLabel(): void {
     if (this.soundBtn) setButtonLabel(this.soundBtn, isMuted() ? '🔇  Son' : '🔊  Son');
+    if (this.musicPauseBtn) setButtonLabel(this.musicPauseBtn, musicOn() ? '🎵  Musique' : '🔇  Musique');
   }
 
+  private musicPauseBtn?: Phaser.GameObjects.Container;
+
   private setPaused(v: boolean): void {
+    holdMusic(v);
     if (this.state.phase === 'over') return;
     this.paused = v;
     showLayer(this.pauseLayer, v);
@@ -407,6 +425,7 @@ export class MatchScene extends Phaser.Scene {
 
   private quitToMenu(): void {
     this.leaving = true;
+    stopMusic();
     this.scene.start('menu');
   }
 
@@ -454,6 +473,12 @@ export class MatchScene extends Phaser.Scene {
       if (Math.hypot(p.x - this.pauseBtn.x, p.y - this.pauseBtn.y) < this.pauseBtn.r + 10) {
         sfx.click();
         this.setPaused(!this.paused);
+        return;
+      }
+      if (Math.hypot(p.x - this.musicBtn.x, p.y - this.musicBtn.y) < this.musicBtn.r + 10) {
+        sfx.click();
+        setMusicOn(!musicOn());
+        this.refreshSoundLabel();
         return;
       }
       if (this.paused) return;
@@ -544,6 +569,9 @@ export class MatchScene extends Phaser.Scene {
     this.netText.setPosition(w / 2, 148);
     this.pauseBtn.x = 54;
     this.pauseBtn.y = 48;
+    this.musicBtn.x = 122;
+    this.musicBtn.y = 48;
+    this.musicIcon?.setPosition(this.musicBtn.x, this.musicBtn.y);
     // Turning the phone changes the size, so these panels are rebuilt to fit.
     if (this.pauseLayer) {
       const wasPaused = this.pauseLayer.visible;
@@ -703,14 +731,17 @@ export class MatchScene extends Phaser.Scene {
             this.tally.cannonGoals += 1;
           }
         }
-        if (mine) sfx.goal(); else sfx.conceded();
+        // The stadium roar takes the soundtrack's place; the small synth
+        // jingles would only muddy it.
+        goalRoar();
+        if (!musicOn()) { if (mine) sfx.goal(); else sfx.conceded(); }
         this.bulge = { side: e.team === 0 ? 1 : -1, t: 0.9 };
         this.refreshHud();
         this.cameras.main.shake(260, 0.008);
         if (mine) {
           this.confetti.explode(110, e.x, e.y);
-          sfx.cheer();
-        } else {
+          if (!musicOn()) sfx.cheer();
+        } else if (!musicOn()) {
           sfx.groan();
         }
         // A little zoom punch, and the scorers jump for joy.
@@ -799,6 +830,7 @@ export class MatchScene extends Phaser.Scene {
       this.time.delayedCall(950, () => this.confetti.explode(140, F.w / 2 + 240, 220));
     }
     this.bigText.setVisible(false);
+    stopMusic();
 
     // What the match earned, written down before anything is shown.
     this.tally.result = won ? 'win' : draw ? 'draw' : 'lose';
@@ -1043,6 +1075,12 @@ export class MatchScene extends Phaser.Scene {
     ui.fillStyle(0xffffff, 0.9);
     ui.fillRect(pb.x - 10, pb.y - 12, 7, 24);
     ui.fillRect(pb.x + 3, pb.y - 12, 7, 24);
+
+    // Music on or off, right next to it.
+    const mb = this.musicBtn;
+    ui.fillStyle(0x0b3d1a, 0.55).fillCircle(mb.x, mb.y, mb.r);
+    ui.lineStyle(4, 0xffffff, musicOn() ? 0.8 : 0.4).strokeCircle(mb.x, mb.y, mb.r);
+    this.musicIcon.setText(musicOn() ? '🎵' : '🔇').setAlpha(musicOn() ? 1 : 0.55);
 
     // Scoreboard: a panel with a colour tab for each team.
     const pw = 372;
