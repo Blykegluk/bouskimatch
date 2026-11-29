@@ -3,7 +3,8 @@ import { isMuted, setMuted, sfx, unlockAudio } from './audio';
 import { goalRoar, holdMusic, musicOn, setMusicOn, startMusic, stopMusic } from './music';
 import { CHARACTERS, characterById, makeLineup } from './characters';
 import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net';
-import { ballsToNext, finishMatch, levelRatio, MAX_LEVEL, type MatchTally } from './progress';
+import { ballsToNext, finishMatch, levelRatio, load as loadProgress, MAX_LEVEL, type MatchTally } from './progress';
+import { equippedBall, equippedKit, newlyUnlocked, type BallSkin, type Kit } from './collection';
 import {
   CHARGE_MAX, DIFFS, F, MATCH_TIME, NO_INPUT, PLAYER_R, STEP,
   abilityFor, createState, firstOutfield, playerRadius, step,
@@ -151,6 +152,10 @@ export class MatchScene extends Phaser.Scene {
     this.pitchW = 0;
     this.layoutW = 0;
     this.lastScore = '';
+    // What the player wears and plays with, read once per match.
+    const owned = loadProgress().balls;
+    this.myKit = equippedKit(owned);
+    this.myBall = equippedBall(owned);
     this.world.add(this.pitch);
     this.fx = [];
     this.marks = [];
@@ -800,6 +805,9 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private lastScore = '';
+  /** The outfit and the ball the player has earned and chosen to wear. */
+  private myKit!: Kit;
+  private myBall!: BallSkin;
   /** The last player to have the ball, so a goal can be credited by name. */
   private lastOwner = -1;
 
@@ -835,9 +843,12 @@ export class MatchScene extends Phaser.Scene {
     // What the match earned, written down before anything is shown.
     this.tally.result = won ? 'win' : draw ? 'draw' : 'lose';
     const r = finishMatch(this.tally);
+    // Anything the match unlocked, announced right here: a child should not
+    // have to open the album to find out something new arrived.
+    const gained = newlyUnlocked(r.before, r.after);
 
     const pw = 660;
-    const ph = 406 + r.lines.length * 32;
+    const ph = 406 + r.lines.length * 32 + gained.length * 36;
     const top = h / 2 - ph / 2;
     const panel = this.add.graphics();
     panel.fillStyle(0x000000, 0.55).fillRect(0, 0, w, h);
@@ -908,6 +919,26 @@ export class MatchScene extends Phaser.Scene {
     }).setOrigin(0.5).setAlpha(0);
     parts.push(bar, lvl, hint);
 
+    // --- new outfits or balls, shown once the bar has settled.
+    const gainTexts = gained.map((item, i) => {
+      const t = this.add.text(w / 2, hintY + 38 + i * 36,
+        `🎁 Nouveau ${item.kind === 'kit' ? 'maillot' : 'ballon'} : ${item.name} !`, {
+          fontFamily: FONT, fontSize: '26px', fontStyle: 'bold', color: '#ffe14d',
+          stroke: '#0b3d1a', strokeThickness: 6,
+        }).setOrigin(0.5).setAlpha(0).setScale(0.7);
+      parts.push(t);
+      return t;
+    });
+    const showGains = (): void => {
+      gainTexts.forEach((t, i) => {
+        this.time.delayedCall(i * 420, () => {
+          sfx.levelUp();
+          this.confetti.explode(70, F.w / 2, 320);
+          this.tweens.add({ targets: t, alpha: 1, scale: 1, duration: 320, ease: 'Back.easeOut' });
+        });
+      });
+    };
+
     const fillTo = (k: number, duration: number, onDone?: () => void): void => {
       this.tweens.add({
         targets: anim, k, duration, ease: 'Cubic.easeOut',
@@ -921,6 +952,7 @@ export class MatchScene extends Phaser.Scene {
         ? '🏅 Niveau maxi !'
         : `Plus que ${left} ⚽ avant le niveau ${r.levelAfter + 1}`);
       this.tweens.add({ targets: hint, alpha: 1, duration: 220 });
+      showGains();
     };
     this.time.delayedCall(afterLines + 320, () => {
       if (!r.levelUp) {
@@ -1014,7 +1046,7 @@ export class MatchScene extends Phaser.Scene {
       this.trail.shift();
     }
     drawBallTrail(g, this.trail, b.power);
-    drawBall(g, b.x, b.y, b.spin, b.power, b.vx, b.vy);
+    drawBall(g, b.x, b.y, b.spin, b.power, b.vx, b.vy, this.myBall);
 
     if (this.bulge.t > 0) {
       this.bulge.t = Math.max(0, this.bulge.t - dt);
@@ -1055,6 +1087,9 @@ export class MatchScene extends Phaser.Scene {
       anim,
       timeMs: this.time.now,
       charging: p.charge >= 0 ? p.charge / CHARGE_MAX : -1,
+      // The outfit is worn by the player's own side only, so the two teams
+      // still read at a glance.
+      kit: p.team === this.myTeam ? this.myKit : undefined,
     });
   }
 

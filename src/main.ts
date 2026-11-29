@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { AlbumScene } from './album';
 import { MenuScene } from './menu';
 import { MatchScene } from './scene';
 
@@ -25,7 +26,7 @@ const game = new Phaser.Game({
     height: HEIGHT,
   },
   input: { activePointers: 4 },
-  scene: [MenuScene, MatchScene],
+  scene: [MenuScene, AlbumScene, MatchScene],
 });
 
 // Handle used by the automated browser checks.

@@ -22,6 +22,14 @@ l’écran de fin les égrène un par un, et la barre de niveau se remplit — 3
 se perd jamais, et rien de tout ça ne rend plus fort contre un copain. Le niveau et le total
 sont affichés au menu, gardés dans le navigateur.
 
+Le lot B est en place : un bouton « 🎁 Mon album » au menu ouvre la collection —
+13 tenues et 9 ballons, les gagnés en couleur, les autres derrière un voile avec le
+nombre de ballons d'or qui manquent. On touche une case pour la porter : la tenue
+se dessine par-dessus le maillot de l'équipe (jamais à la place, pour que les deux
+camps restent reconnaissables) et le ballon change d'allure sans rien changer au jeu.
+L'écran de fin annonce ce que le match vient de débloquer. Tout est dans
+`src/collection.ts`, en données : en ajouter d'autres ne demande pas de code.
+
 ## Le son
 
 `public/music.mp3` est la bande son jouée pendant les matchs (en boucle), et

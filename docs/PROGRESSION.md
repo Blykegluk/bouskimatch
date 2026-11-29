@@ -125,12 +125,21 @@ Troisième passe le 14/11 : la course a du rebond, le joueur arme la jambe aprè
 
 Quatrième passe le 14/11 : le menu montre le terrain choisi en fond, donc on voit le château ou l'arc-en-ciel avant de jouer ; manette et boutons tactiles avec ombre et reflet ; fondu à l'ouverture du menu et du match ; traits de vitesse derrière un turbo, halo pulsant autour du gardien géant et éclair d'écran sur le boulet de canon. Coût mesuré : nul.
 
+Fait le 29/11 (lot B) : « Mon album » depuis le menu, 13 tenues et 9 ballons (la
+tenue et le ballon de départ comptés), débloqués de 20 à 1240 ballons d'or, en
+alternance pour que quelque chose de neuf arrive toutes les deux ou trois parties
+au début. Une tenue se dessine **par-dessus** le maillot de l'équipe, jamais à la
+place : un enfant en doré reste visiblement dans l'équipe bleue. Les cases non
+gagnées sont montrées derrière un voile avec ce qui manque, et l'écran de fin
+annonce chaque débloquage. Coût mesuré : +0,03 ms par image à dix joueurs tous
+habillés (0,27 contre 0,24).
+
 ## 7. Les lots, dans l’ordre
 
 | Lot | Contenu | Ce que tu verras |
 |---|---|---|
 | A ✅ | Ballons d’or, niveaux, écran de fin qui récompense, sauvegarde | Chaque partie fait avancer une barre |
-| B | L’album + 12 tenues + 8 ballons | Un écran de collection qui se remplit |
+| B ✅ | L’album + 12 tenues + 8 ballons | Un écran de collection qui se remplit |
 | C ⏳ | Rendu des personnages et du terrain (§6) | Le jeu ne ressemble plus à un prototype |
 | D | 6 nouveaux personnages | 12 personnages au total |
 | E | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |

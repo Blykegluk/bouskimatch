@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sfx, unlockAudio } from './audio';
 import { CHARACTERS } from './characters';
+import { equippedKit, nextUnlock } from './collection';
 import { openLobby } from './lobby';
 import { PITCHES } from './pitches';
 import { levelFor, levelRatio, load as loadProgress } from './progress';
@@ -38,6 +39,7 @@ export class MenuScene extends Phaser.Scene {
   private lobbyOpen = false;
   private relayout?: Phaser.Time.TimerEvent;
   private builtAt = '';
+  private myKit = equippedKit(0);
 
   constructor() {
     super('menu');
@@ -55,6 +57,7 @@ export class MenuScene extends Phaser.Scene {
     this.diffPick = (this.registry.get('diffPick') as Difficulty) ?? 'easy';
     this.pitchPick = (this.registry.get('themePick') as string) ?? 'stade';
     this.sizePick = (this.registry.get('sizePick') as TeamSize) ?? 2;
+    this.myKit = equippedKit(loadProgress().balls);
 
     // The chosen pitch, drawn behind the menu: picking one shows what it
     // looks like before the match starts.
@@ -71,6 +74,13 @@ export class MenuScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.drawProgress();
+    bigButton(this, 140, 136, {
+      w: 224, h: 56, label: '🎁 Mon album', color: 0x8c5bd6, fontSize: 23,
+      onClick: () => {
+        this.remember();
+        this.scene.start('album');
+      },
+    });
 
     // --- characters
     this.label(w / 2, 126, 'Choisis ton perso');
@@ -213,7 +223,7 @@ export class MenuScene extends Phaser.Scene {
     const bw = 252;
     const bh = 20;
     const g = this.add.graphics();
-    g.fillStyle(0x0b3d1a, 0.5).fillRoundedRect(28, 20, 364, 80, 20);
+    g.fillStyle(0x0b3d1a, 0.5).fillRoundedRect(28, 20, 470, 80, 20);
     g.fillStyle(0x08300f, 0.9).fillRoundedRect(bx, y - 10 - bh / 2, bw, bh, bh / 2);
     g.fillStyle(0xffe14d, 1).fillRoundedRect(bx, y - 10 - bh / 2, Math.max(bh, bw * levelRatio(p.balls)), bh, bh / 2);
     g.lineStyle(3, 0xffffff, 0.85).strokeRoundedRect(bx, y - 10 - bh / 2, bw, bh, bh / 2);
@@ -222,7 +232,9 @@ export class MenuScene extends Phaser.Scene {
     this.add.text(x, y, `${lvl}`, {
       fontFamily: FONT, fontSize: '32px', fontStyle: 'bold', color: '#12612a',
     }).setOrigin(0.5);
-    this.add.text(bx, y + 22, `Niveau ${lvl}   ·   ⚽ ${p.balls}`, {
+    const next = nextUnlock(p.balls);
+    const tail = next ? `   ·   ${next.name} dans ${next.at - p.balls} ⚽` : '';
+    this.add.text(bx, y + 22, `Niveau ${lvl}   ·   ⚽ ${p.balls}${tail}`, {
       fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: '#eaffea',
       stroke: '#0b3d1a', strokeThickness: 4,
     }).setOrigin(0, 0.5);
@@ -280,6 +292,7 @@ export class MenuScene extends Phaser.Scene {
         timeMs: this.time.now,
         charging: -1,
         jersey: false,
+        kit: this.myKit,
       });
     });
   }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Build, Character } from './characters';
+import type { BallSkin, Kit } from './collection';
 import { pitchById, type Pitch } from './pitches';
 import { BALL_R, F, type Player } from './sim';
 
@@ -46,6 +47,8 @@ interface DrawOpts {
   charging: number;
   /** Menus show the character without a team shirt. */
   jersey?: boolean;
+  /** The outfit worn over the shirt, when the player has earned one. */
+  kit?: Kit;
 }
 
 const BOOT = 0x2b2b33;
@@ -145,12 +148,20 @@ export function drawCharacter(g: G, p: Player, c: Character, o: DrawOpts): void 
   g.fillStyle(0xffffff, 0.14).fillRoundedRect(sx0 + r * 0.1, bodyY - bh / 2 + r * 0.08, bw - r * 0.2, bh * 0.34, r * 0.3);
   g.lineStyle(Math.max(2, r * 0.09), shirtDark, 1)
     .strokeRoundedRect(sx0, bodyY - bh / 2, bw, bh, r * 0.42);
-  if (jersey) {
+  const worn = o.kit && o.kit.style !== 'classic' ? o.kit : undefined;
+  if (worn) {
+    drawKit(g, worn, x + tilt + leanX, bodyY, bw, bh, r);
+  } else if (jersey) {
     // Two stripes and a collar, so the two teams read at a glance.
     g.fillStyle(shirtDark, 0.55);
     for (const k of [-0.3, 0.16]) {
       g.fillRect(x + k * bw + tilt + leanX, bodyY - bh / 2 + r * 0.14, bw * 0.14, bh - r * 0.28);
     }
+    g.fillStyle(0xffffff, 0.85).fillEllipse(x + tilt + leanX, bodyY - bh / 2 + r * 0.08, bw * 0.46, r * 0.26);
+  }
+  if (worn && jersey) {
+    // The collar stays whatever the outfit: it is what tells the teams apart
+    // at a glance together with the shirt colour underneath.
     g.fillStyle(0xffffff, 0.85).fillEllipse(x + tilt + leanX, bodyY - bh / 2 + r * 0.08, bw * 0.46, r * 0.26);
   }
   if (p.keeper) {
@@ -212,6 +223,131 @@ export function drawCharacter(g: G, p: Player, c: Character, o: DrawOpts): void 
       const ang = o.timeMs / 180 + (k * Math.PI * 2) / 3;
       g.fillCircle(hx + Math.cos(ang) * headR * 1.3, headY - headR * 1.2 + Math.sin(ang) * headR * 0.3, r * 0.17);
     }
+  }
+}
+
+// ------------------------------------------------------------------ outfits
+
+const KIT_RAINBOW = [0xff4d4d, 0xffa63d, 0xffe14d, 0x5ed66b, 0x58d6ff, 0xb05cff];
+
+function star(g: G, x: number, y: number, rad: number): void {
+  const pts: Phaser.Types.Math.Vector2Like[] = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 === 0 ? rad : rad * 0.46;
+    pts.push({ x: x + Math.cos(ang) * rr, y: y + Math.sin(ang) * rr });
+  }
+  g.fillPoints(pts, true);
+}
+
+function heart(g: G, x: number, y: number, rad: number): void {
+  g.fillCircle(x - rad * 0.42, y - rad * 0.28, rad * 0.5);
+  g.fillCircle(x + rad * 0.42, y - rad * 0.28, rad * 0.5);
+  g.fillTriangle(x - rad * 0.86, y - rad * 0.06, x + rad * 0.86, y - rad * 0.06, x, y + rad * 0.86);
+}
+
+/**
+ * The outfit, drawn over the team shirt — never instead of it, so a child
+ * wearing the golden kit is still clearly on the blue or the red side.
+ * `w` and `h` are the shirt, `x`/`y` its centre.
+ */
+export function drawKit(g: G, k: Kit, x: number, y: number, w: number, h: number, r: number): void {
+  const pad = r * 0.16;
+  const x0 = x - w / 2 + pad;
+  const y0 = y - h / 2 + pad;
+  const iw = w - pad * 2;
+  const ih = h - pad * 2;
+  switch (k.style) {
+    case 'stripes':
+      g.fillStyle(k.ink, 0.9);
+      for (const f of [0.06, 0.42, 0.78]) g.fillRect(x0 + iw * f, y0, iw * 0.16, ih);
+      return;
+    case 'hoops':
+      g.fillStyle(k.ink, 0.9);
+      for (const f of [0.1, 0.44, 0.78]) g.fillRect(x0, y0 + ih * f, iw, ih * 0.14);
+      return;
+    case 'sash':
+      g.fillStyle(k.ink, 0.92).fillPoints([
+        { x: x0, y: y0 + ih * 0.78 }, { x: x0 + iw * 0.38, y: y0 },
+        { x: x0 + iw * 0.72, y: y0 }, { x: x0, y: y0 + ih },
+      ], true);
+      g.fillStyle(k.ink2, 0.6).fillPoints([
+        { x: x0 + iw * 0.44, y: y0 }, { x: x0 + iw * 0.62, y: y0 },
+        { x: x0 + iw * 0.1, y: y0 + ih }, { x: x0, y: y0 + ih },
+      ], true);
+      return;
+    case 'flames':
+      for (const [col, k2] of [[k.ink, 1], [k.ink2, 0.62]] as const) {
+        g.fillStyle(col, 0.95);
+        for (let i = 0; i < 3; i++) {
+          const fx = x0 + iw * (0.18 + i * 0.32);
+          const top = y0 + ih * (1 - 0.72 * (k2 as number));
+          g.fillTriangle(fx - iw * 0.15, y0 + ih, fx + iw * 0.15, y0 + ih, fx, top);
+        }
+      }
+      return;
+    case 'stars':
+      g.fillStyle(k.ink, 0.95);
+      for (const [fx, fy, s] of [[0.26, 0.26, 0.2], [0.72, 0.36, 0.16], [0.44, 0.74, 0.17]] as const) {
+        star(g, x0 + iw * fx, y0 + ih * fy, Math.min(iw, ih) * s);
+      }
+      return;
+    case 'camo':
+      for (const [col, spots] of [
+        [k.ink, [[0.24, 0.26, 0.3], [0.74, 0.62, 0.26], [0.5, 0.9, 0.22]]],
+        [k.ink2, [[0.7, 0.2, 0.24], [0.2, 0.68, 0.26]]],
+      ] as const) {
+        g.fillStyle(col as number, 0.9);
+        for (const [fx, fy, s] of spots as readonly (readonly number[])[]) {
+          g.fillEllipse(x0 + iw * fx, y0 + ih * fy, iw * s * 1.5, ih * s);
+        }
+      }
+      return;
+    case 'bolt':
+      g.fillStyle(k.ink, 0.95).fillPoints([
+        { x: x + iw * 0.1, y: y0 }, { x: x - iw * 0.22, y: y0 + ih * 0.52 },
+        { x: x + iw * 0.02, y: y0 + ih * 0.52 }, { x: x - iw * 0.08, y: y0 + ih },
+        { x: x + iw * 0.26, y: y0 + ih * 0.44 }, { x: x + iw * 0.02, y: y0 + ih * 0.44 },
+      ], true);
+      return;
+    case 'spots':
+      g.fillStyle(k.ink2, 0.95);
+      for (const [fx, fy] of [[0.24, 0.22], [0.7, 0.3], [0.4, 0.56], [0.78, 0.72], [0.2, 0.82]] as const) {
+        g.fillCircle(x0 + iw * fx, y0 + ih * fy, Math.min(iw, ih) * 0.12);
+      }
+      return;
+    case 'rainbow':
+      KIT_RAINBOW.forEach((col, i) => {
+        g.fillStyle(col, 0.92)
+          .fillRect(x0, y0 + (ih / KIT_RAINBOW.length) * i, iw, ih / KIT_RAINBOW.length + 0.5);
+      });
+      return;
+    case 'hearts':
+      g.fillStyle(k.ink, 0.95);
+      for (const [fx, fy, s] of [[0.3, 0.3, 0.2], [0.72, 0.5, 0.16], [0.38, 0.76, 0.15]] as const) {
+        heart(g, x0 + iw * fx, y0 + ih * fy, Math.min(iw, ih) * s);
+      }
+      return;
+    case 'checks': {
+      const cols = 3;
+      const rows = 4;
+      g.fillStyle(k.ink, 0.9);
+      for (let cx = 0; cx < cols; cx++) {
+        for (let cy = 0; cy < rows; cy++) {
+          if ((cx + cy) % 2) continue;
+          g.fillRect(x0 + (iw / cols) * cx, y0 + (ih / rows) * cy, iw / cols + 0.5, ih / rows + 0.5);
+        }
+      }
+      return;
+    }
+    case 'gold':
+      g.fillStyle(k.ink, 0.95).fillRoundedRect(x0, y0, iw, ih, r * 0.3);
+      g.fillStyle(0xb8860b, 0.45).fillRect(x0, y0 + ih * 0.62, iw, ih * 0.38);
+      g.fillStyle(k.ink2, 0.85).fillPoints([
+        { x: x0 + iw * 0.22, y: y0 + ih }, { x: x0 + iw * 0.52, y: y0 },
+        { x: x0 + iw * 0.66, y: y0 }, { x: x0 + iw * 0.36, y: y0 + ih },
+      ], true);
+      g.lineStyle(Math.max(2, r * 0.1), 0xfff6c9, 0.9).strokeRoundedRect(x0, y0, iw, ih, r * 0.3);
   }
 }
 
@@ -418,20 +554,30 @@ export function drawBallTrail(g: G, pts: { x: number; y: number }[], power: numb
   }
 }
 
-export function drawBall(g: G, x: number, y: number, spin: number, power: number, vx = 0, vy = 0): void {
+export function drawBall(
+  g: G, x: number, y: number, spin: number, power: number, vx = 0, vy = 0, skin?: BallSkin,
+): void {
   const sp = Math.hypot(vx, vy);
   const fast = Math.min(1, sp / 950);
+  const base = skin?.base ?? 0xffffff;
+  const ink = skin?.ink ?? 0x222222;
   if (power > 0.3) {
     g.fillStyle(0xff9f1c, 0.35).fillCircle(x, y, BALL_R + 14);
     g.fillStyle(0xffe14d, 0.5).fillCircle(x, y, BALL_R + 7);
+  }
+  if (skin?.style === 'fire') {
+    // A ball of fire glows on its own, whatever the shot.
+    const pulse = 0.5 + 0.5 * Math.sin(spin * 3);
+    g.fillStyle(0xff5c1c, 0.26 + pulse * 0.12).fillCircle(x, y, BALL_R + 10);
+    g.fillStyle(0xffe14d, 0.3).fillCircle(x, y, BALL_R + 5);
   }
   // The shadow drops away as the ball flies, which reads as speed.
   g.fillStyle(0x000000, 0.25 - fast * 0.08)
     .fillEllipse(x + 3 + fast * 5, y + 6 + fast * 6, BALL_R * 2.1, BALL_R * 1.5);
   if (fast < 0.06) {
     // Standing still: a plain circle, which is the cheapest thing to draw.
-    g.fillStyle(0xffffff).fillCircle(x, y, BALL_R);
-    g.lineStyle(2, 0x222222).strokeCircle(x, y, BALL_R);
+    g.fillStyle(base).fillCircle(x, y, BALL_R);
+    g.lineStyle(2, ink).strokeCircle(x, y, BALL_R);
   } else {
     // Travelling: stretched along the way it is going.
     g.save();
@@ -439,14 +585,82 @@ export function drawBall(g: G, x: number, y: number, spin: number, power: number
     g.rotateCanvas(Math.atan2(vy, vx));
     const ew = BALL_R * 2 * (1 + fast * 0.55);
     const eh = BALL_R * 2 * (1 - fast * 0.22);
-    g.fillStyle(0xffffff).fillEllipse(0, 0, ew, eh);
-    g.lineStyle(2, 0x222222).strokeEllipse(0, 0, ew, eh);
+    g.fillStyle(base).fillEllipse(0, 0, ew, eh);
+    g.lineStyle(2, ink).strokeEllipse(0, 0, ew, eh);
     g.restore();
   }
-  g.fillStyle(0x222222);
-  for (let i = 0; i < 3; i++) {
-    const ang = spin + (i * Math.PI * 2) / 3;
-    g.fillCircle(x + Math.cos(ang) * 5.5, y + Math.sin(ang) * 5.5 * (1 - fast * 0.3), 2.8 * (1 - fast * 0.25));
+  drawBallMarks(g, x, y, spin, fast, skin);
+}
+
+/** What is painted on the ball: the classic patches, or the earned skin. */
+function drawBallMarks(g: G, x: number, y: number, spin: number, fast: number, skin?: BallSkin): void {
+  const R = BALL_R;
+  const squash = 1 - fast * 0.3;
+  const ink = skin?.ink ?? 0x222222;
+  switch (skin?.style) {
+    case 'melon':
+      g.lineStyle(2.4, ink, 0.95);
+      for (let i = 0; i < 3; i++) {
+        const ang = spin + (i * Math.PI) / 3;
+        g.lineBetween(x - Math.cos(ang) * R * 0.9, (y - Math.sin(ang) * R * 0.9 * squash),
+          x + Math.cos(ang) * R * 0.9, y + Math.sin(ang) * R * 0.9 * squash);
+      }
+      return;
+    case 'beach':
+      // Coloured wedges turning with the ball.
+      [0xff4d4d, 0xffe14d, 0x58d6ff, 0x5ed66b].forEach((col, i) => {
+        const a0 = spin + (i * Math.PI) / 2;
+        g.fillStyle(col, 0.9);
+        g.beginPath();
+        g.slice(x, y, R * 0.92, a0, a0 + Math.PI / 4, false);
+        g.fillPath();
+      });
+      return;
+    case 'fire':
+      g.fillStyle(0xffe14d, 0.95).fillCircle(x, y, R * 0.42);
+      g.fillStyle(0xfff6c9, 0.9).fillCircle(x - R * 0.12, y - R * 0.14, R * 0.2);
+      return;
+    case 'egg':
+      g.fillStyle(ink, 0.8);
+      for (let i = 0; i < 4; i++) {
+        const ang = spin + (i * Math.PI) / 2;
+        g.fillCircle(x + Math.cos(ang) * R * 0.5, y + Math.sin(ang) * R * 0.5 * squash, R * 0.16);
+      }
+      return;
+    case 'bowling':
+      g.fillStyle(ink, 0.95);
+      for (let i = 0; i < 3; i++) {
+        const ang = spin + (i * Math.PI * 2) / 3;
+        g.fillCircle(x + Math.cos(ang) * R * 0.42, y + Math.sin(ang) * R * 0.42 * squash, R * 0.16);
+      }
+      return;
+    case 'star':
+      g.fillStyle(ink, 0.95);
+      star(g, x, y, R * 0.8);
+      return;
+    case 'disco':
+      g.lineStyle(1.6, ink, 0.8);
+      for (let i = -1; i <= 1; i++) {
+        g.lineBetween(x - R * 0.9, y + i * R * 0.42 * squash, x + R * 0.9, y + i * R * 0.42 * squash);
+        g.lineBetween(x + i * R * 0.42, y - R * 0.9 * squash, x + i * R * 0.42, y + R * 0.9 * squash);
+      }
+      g.fillStyle(0xffffff, 0.9).fillCircle(x - R * 0.3, y - R * 0.34, R * 0.16);
+      return;
+    case 'ice':
+      g.lineStyle(2, ink, 0.85);
+      for (let i = 0; i < 3; i++) {
+        const ang = spin + (i * Math.PI) / 3;
+        g.lineBetween(x - Math.cos(ang) * R * 0.7, y - Math.sin(ang) * R * 0.7 * squash,
+          x + Math.cos(ang) * R * 0.7, y + Math.sin(ang) * R * 0.7 * squash);
+      }
+      g.fillStyle(0xffffff, 0.9).fillCircle(x - R * 0.34, y - R * 0.36, R * 0.18);
+      return;
+    default:
+      g.fillStyle(ink);
+      for (let i = 0; i < 3; i++) {
+        const ang = spin + (i * Math.PI * 2) / 3;
+        g.fillCircle(x + Math.cos(ang) * 5.5, y + Math.sin(ang) * 5.5 * squash, 2.8 * (1 - fast * 0.25));
+      }
   }
 }
 
