@@ -134,6 +134,18 @@ gagnées sont montrées derrière un voile avec ce qui manque, et l'écran de fi
 annonce chaque débloquage. Coût mesuré : +0,03 ms par image à dix joueurs tous
 habillés (0,27 contre 0,24).
 
+Fait le 29/11 (lot D) : six personnages de plus — Pingo le pingouin (65 ⚽),
+Bzz l'abeille (175), Rrroar le lion (320), Bouh le fantôme (540), Flocon le yéti
+(830) et Zorg l'extraterrestre (1160). Chacun a sa silhouette : bec et face
+blanche, ailes qui vibrent et antennes, crinière, traîne de fantôme, touffes de
+fourrure, yeux sur tiges. Le menu n'affiche que ceux qu'on a gagnés (la rangée
+s'allonge de 6 à 12 et se resserre pour tenir sur un téléphone), mais un
+personnage pas encore gagné peut apparaître comme coéquipier ou adversaire : on
+le rencontre avant de l'avoir. L'album est passé à trois onglets (Tenues,
+Ballons, Persos) avec le compte de chacun. Leurs vitesses et puissances restent
+dans la même fourchette que les six premiers : `node tools/balance.ts` donne la
+même échelle qu'avant (facile 4,8 - 0,3 · normal 2,65 - 1,15 · champion 2,1 - 2,2).
+
 ## 7. Les lots, dans l’ordre
 
 | Lot | Contenu | Ce que tu verras |
@@ -141,7 +153,7 @@ habillés (0,27 contre 0,24).
 | A ✅ | Ballons d’or, niveaux, écran de fin qui récompense, sauvegarde | Chaque partie fait avancer une barre |
 | B ✅ | L’album + 12 tenues + 8 ballons | Un écran de collection qui se remplit |
 | C ⏳ | Rendu des personnages et du terrain (§6) | Le jeu ne ressemble plus à un prototype |
-| D | 6 nouveaux personnages | 12 personnages au total |
+| D ✅ | 6 nouveaux personnages | 12 personnages au total |
 | E | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |
 | F | Défis, célébrations, stades, trophées | De quoi revenir longtemps |
 | G | Code de sauvegarde pour changer d’appareil | La collection suit l’enfant |

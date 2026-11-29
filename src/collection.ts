@@ -11,6 +11,8 @@ export type KitStyle =
   | 'classic' | 'stripes' | 'flames' | 'stars' | 'camo' | 'hoops'
   | 'sash' | 'bolt' | 'spots' | 'rainbow' | 'hearts' | 'checks' | 'gold';
 
+import { CHARACTERS } from './characters';
+
 export type BallStyle =
   | 'classic' | 'melon' | 'beach' | 'fire' | 'egg' | 'bowling' | 'star' | 'disco' | 'ice';
 
@@ -37,7 +39,15 @@ export interface BallSkin {
   at: number;
 }
 
-export type Item = Kit | BallSkin;
+/** A character of the roster, earned like the rest (docs/PROGRESSION.md §3). */
+export interface CharItem {
+  kind: 'char';
+  id: string;
+  name: string;
+  at: number;
+}
+
+export type Item = Kit | BallSkin | CharItem;
 
 const kit = (id: string, name: string, style: KitStyle, ink: number, ink2: number, at: number): Kit =>
   ({ kind: 'kit', id, name, style, ink, ink2, at });
@@ -72,10 +82,24 @@ export const BALLS: BallSkin[] = [
   ball('glacon', 'Glaçon', 'ice', 0xcdeeff, 0x3f8fc0, 780),
 ];
 
-export const ITEMS: Item[] = [...KITS, ...BALLS];
+/** Built from the roster itself, so a new character only goes in one file. */
+export const CHARS: CharItem[] = CHARACTERS.map((c) => ({
+  kind: 'char', id: c.id, name: c.name, at: c.at ?? 0,
+}));
+
+export const ITEMS: Item[] = [...KITS, ...BALLS, ...CHARS];
 
 /** Everything that can be earned, in the order it arrives. */
 export const UNLOCKS: Item[] = ITEMS.filter((i) => i.at > 0).sort((a, b) => a.at - b.at);
+
+export function charItemById(id: string): CharItem {
+  return CHARS.find((c) => c.id === id) ?? CHARS[0];
+}
+
+/** The characters a child can actually pick in the menu. */
+export function ownedChars(balls: number): CharItem[] {
+  return CHARS.filter((c) => balls >= c.at);
+}
 
 export function kitById(id: string): Kit {
   return KITS.find((k) => k.id === id) ?? KITS[0];
@@ -107,6 +131,7 @@ export function newlyUnlocked(before: number, after: number): Item[] {
 
 const KIT_KEY = 'bm-kit';
 const BALL_KEY = 'bm-ball';
+const CHAR_KEY = 'bm-char';
 
 function read(key: string): string {
   try {
@@ -139,10 +164,18 @@ export function equippedBall(balls: number): BallSkin {
   return owned(b, balls) ? b : BALLS[0];
 }
 
-export function equip(item: Item): void {
-  write(item.kind === 'kit' ? KIT_KEY : BALL_KEY, item.id);
+/** The character chosen in the menu, kept here so the album can set it too. */
+export function chosenChar(balls: number): CharItem {
+  const c = charItemById(read(CHAR_KEY));
+  return owned(c, balls) ? c : CHARS[0];
 }
 
-export function equippedId(kind: 'kit' | 'ball', balls: number): string {
-  return kind === 'kit' ? equippedKit(balls).id : equippedBall(balls).id;
+export function equip(item: Item): void {
+  write(item.kind === 'kit' ? KIT_KEY : item.kind === 'ball' ? BALL_KEY : CHAR_KEY, item.id);
+}
+
+export function equippedId(kind: Item['kind'], balls: number): string {
+  if (kind === 'kit') return equippedKit(balls).id;
+  if (kind === 'ball') return equippedBall(balls).id;
+  return chosenChar(balls).id;
 }

@@ -922,7 +922,7 @@ export class MatchScene extends Phaser.Scene {
     // --- new outfits or balls, shown once the bar has settled.
     const gainTexts = gained.map((item, i) => {
       const t = this.add.text(w / 2, hintY + 38 + i * 36,
-        `🎁 Nouveau ${item.kind === 'kit' ? 'maillot' : 'ballon'} : ${item.name} !`, {
+        `🎁 Nouveau ${item.kind === 'kit' ? 'maillot' : item.kind === 'ball' ? 'ballon' : 'perso'} : ${item.name} !`, {
           fontFamily: FONT, fontSize: '26px', fontStyle: 'bold', color: '#ffe14d',
           stroke: '#0b3d1a', strokeThickness: 6,
         }).setOrigin(0.5).setAlpha(0).setScale(0.7);

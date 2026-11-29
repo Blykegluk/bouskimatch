@@ -30,6 +30,11 @@ camps restent reconnaissables) et le ballon change d'allure sans rien changer au
 L'écran de fin annonce ce que le match vient de débloquer. Tout est dans
 `src/collection.ts`, en données : en ajouter d'autres ne demande pas de code.
 
+Le lot D suit : six personnages de plus (Pingo, Bzz, Rrroar, Bouh, Flocon, Zorg),
+gagnés entre 65 et 1160 ballons d'or, soit douze en tout. Ils sont dessinés par le
+code comme les autres, donc ils ne pèsent rien à télécharger. Le menu ne montre que
+ceux qu'on a gagnés ; l'album a maintenant trois onglets (Tenues, Ballons, Persos).
+
 ## Le son
 
 `public/music.mp3` est la bande son jouée pendant les matchs (en boucle), et

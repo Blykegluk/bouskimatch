@@ -4,9 +4,11 @@
 
 import type { TeamLineup } from './sim';
 
-export type EarStyle = 'cat' | 'antenna' | 'horns' | 'frog' | 'tentacles' | 'fin';
+export type EarStyle =
+  | 'cat' | 'antenna' | 'horns' | 'frog' | 'tentacles' | 'fin'
+  | 'beak' | 'bee' | 'mane' | 'fur' | 'stalks' | 'none';
 export type EyeStyle = 'two' | 'three' | 'visor' | 'big';
-export type Pattern = 'stripes' | 'bolts' | 'spots' | 'none';
+export type Pattern = 'stripes' | 'bolts' | 'spots' | 'belly' | 'none';
 /** Body shape, so the six are told apart by their silhouette alone. */
 export type Build = 'slim' | 'normal' | 'big';
 
@@ -27,6 +29,12 @@ export interface Character {
   /** Small personality tweaks, kept mild so no character is clearly the best. */
   speed: number;
   power: number;
+  /**
+   * Golden balls needed to play as this one; absent means from the start.
+   * A locked character still turns up as a team-mate or an opponent, so a
+   * child meets them before earning them.
+   */
+  at?: number;
 }
 
 export const CHARACTERS: Character[] = [
@@ -59,6 +67,37 @@ export const CHARACTERS: Character[] = [
     id: 'dino', name: 'Croc', face: '🦖',
     body: 0x3fc7b4, trim: 0x166b60, accent: 0xfff6c9,
     ears: 'fin', eyes: 'two', pattern: 'stripes', build: 'normal', speed: 1.0, power: 1.02,
+  },
+
+  {
+    id: 'pingouin', name: 'Pingo', face: '🐧',
+    body: 0x33415e, trim: 0x1a2235, accent: 0xffb03a,
+    ears: 'beak', eyes: 'two', pattern: 'belly', build: 'normal', speed: 0.98, power: 1.02, at: 65,
+  },
+  {
+    id: 'abeille', name: 'Bzz', face: '🐝',
+    body: 0xffd23f, trim: 0x4a3410, accent: 0xffffff,
+    ears: 'bee', eyes: 'big', pattern: 'stripes', build: 'slim', speed: 1.06, power: 0.94, at: 175,
+  },
+  {
+    id: 'lion', name: 'Rrroar', face: '🦁',
+    body: 0xffb558, trim: 0x8a5316, accent: 0xd9802b,
+    ears: 'mane', eyes: 'two', pattern: 'none', build: 'big', speed: 0.96, power: 1.06, at: 320,
+  },
+  {
+    id: 'fantome', name: 'Bouh', face: '👻',
+    body: 0xeaf0ff, trim: 0x8e9cc2, accent: 0xffffff,
+    ears: 'none', eyes: 'big', pattern: 'none', build: 'slim', speed: 1.04, power: 0.96, at: 540,
+  },
+  {
+    id: 'yeti', name: 'Flocon', face: '🧊',
+    body: 0xdff2ff, trim: 0x6f9ec2, accent: 0xffffff,
+    ears: 'fur', eyes: 'two', pattern: 'spots', build: 'big', speed: 0.96, power: 1.06, at: 830,
+  },
+  {
+    id: 'alien', name: 'Zorg', face: '👽',
+    body: 0x7fe08a, trim: 0x2f7a46, accent: 0xc9ffd6,
+    ears: 'stalks', eyes: 'three', pattern: 'none', build: 'slim', speed: 1.02, power: 1.0, at: 1160,
   },
 ];
 

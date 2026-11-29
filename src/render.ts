@@ -186,11 +186,13 @@ export function drawCharacter(g: G, p: Player, c: Character, o: DrawOpts): void 
   drawFrontParts(g, c, hx, headY, headR, o.timeMs);
 
   // Facing away from us: the back of the head, no face.
-  if (p.fy < -0.55 && !stunned) {
+  const away = p.fy < -0.55 && !stunned;
+  if (away) {
     g.fillStyle(c.trim, 0.35).fillCircle(hx, headY + headR * 0.1, headR * 0.6);
   } else {
     drawFace(g, c, hx, headY, headR, p, a, o);
   }
+  drawSnout(g, c, hx, headY, headR, away);
 
   // --- who is who: a ring on the grass, and an arrow for your own player.
   if (o.controlled || o.otherHuman) {
@@ -369,6 +371,34 @@ function drawBackParts(g: G, c: Character, x: number, headY: number, hr: number,
     }
     return;
   }
+  if (c.ears === 'mane') {
+    // A ring of fur all round the head, drawn before it.
+    for (let k = 0; k < 11; k++) {
+      const ang = (k * Math.PI * 2) / 11;
+      g.fillStyle(k % 2 ? c.accent : c.trim, 1);
+      g.fillCircle(x + Math.cos(ang) * hr * 1.08, headY + Math.sin(ang) * hr * 1.08, hr * 0.42);
+    }
+    return;
+  }
+  if (c.ears === 'bee') {
+    // Two little wings that buzz behind the shoulders.
+    const buzz = Math.sin(a.phase * 3) * hr * 0.12;
+    for (const side of [-1, 1]) {
+      g.fillStyle(0xffffff, 0.75);
+      g.fillEllipse(x + side * hr * 1.0, bodyY - hr * 0.5 + buzz * side, hr * 0.9, hr * 1.25);
+      g.lineStyle(Math.max(1.5, hr * 0.07), 0xbfe6ff, 0.8);
+      g.strokeEllipse(x + side * hr * 1.0, bodyY - hr * 0.5 + buzz * side, hr * 0.9, hr * 1.25);
+    }
+    return;
+  }
+  if (c.ears === 'none') {
+    // A ghost: a wispy tail floating under the body.
+    const wob = Math.sin(a.phase * 0.9) * hr * 0.2;
+    g.fillStyle(c.body, 0.55);
+    g.fillEllipse(x + wob, bodyY + hr * 1.5, hr * 1.7, hr * 0.8);
+    g.fillEllipse(x - wob * 0.6, bodyY + hr * 1.9, hr * 1.1, hr * 0.5);
+    return;
+  }
   if (c.ears === 'fin') {
     for (let k = 0; k < 3; k++) {
       const size = hr * (0.5 - k * 0.1);
@@ -411,7 +441,43 @@ function drawFrontParts(g: G, c: Character, x: number, y: number, hr: number, ti
         g.fillStyle(c.body, 1).fillCircle(ex, ey, hr * 0.42);
         g.lineStyle(Math.max(2, hr * 0.09), c.trim, 1).strokeCircle(ex, ey, hr * 0.42);
       }
+      return;
+    case 'bee':
+      for (const side of [-1, 1]) {
+        const wig = Math.sin(timeMs / 260 + side) * hr * 0.12;
+        g.lineStyle(Math.max(2, hr * 0.1), c.trim, 1);
+        g.lineBetween(x + side * hr * 0.3, y - hr * 0.8, x + side * hr * 0.6 + wig, y - hr * 1.5);
+        g.fillStyle(c.trim, 1).fillCircle(x + side * hr * 0.6 + wig, y - hr * 1.56, hr * 0.17);
+      }
+      return;
+    case 'fur':
+      // Tufts of fur standing up on a snowy head.
+      g.fillStyle(c.body, 1);
+      for (const f of [-0.7, -0.24, 0.24, 0.7]) {
+        g.fillTriangle(
+          x + f * hr - hr * 0.26, y - hr * 0.78,
+          x + f * hr + hr * 0.26, y - hr * 0.78,
+          x + f * hr, y - hr * (1.22 + Math.abs(f) * 0.12));
+      }
+      return;
+    case 'stalks':
+      for (const side of [-1, 1]) {
+        const lean = Math.sin(timeMs / 420 + side) * hr * 0.08;
+        g.lineStyle(Math.max(2, hr * 0.11), c.trim, 1);
+        g.lineBetween(x + side * hr * 0.45, y - hr * 0.76, x + side * hr * 0.72 + lean, y - hr * 1.34);
+        g.fillStyle(c.accent, 1).fillCircle(x + side * hr * 0.72 + lean, y - hr * 1.42, hr * 0.2);
+        g.fillStyle(0x111111, 1).fillCircle(x + side * hr * 0.72 + lean, y - hr * 1.42, hr * 0.09);
+      }
   }
+}
+
+/** Drawn over the face: a beak takes the place of a mouth. */
+function drawSnout(g: G, c: Character, x: number, y: number, hr: number, away: boolean): void {
+  if (c.ears !== 'beak' || away) return;
+  g.fillStyle(c.accent, 1);
+  g.fillTriangle(x - hr * 0.34, y + hr * 0.3, x + hr * 0.34, y + hr * 0.3, x, y + hr * 0.78);
+  g.lineStyle(Math.max(1.5, hr * 0.07), 0xc47a12, 1);
+  g.lineBetween(x - hr * 0.34, y + hr * 0.3, x + hr * 0.34, y + hr * 0.3);
 }
 
 function drawPattern(g: G, c: Character, x: number, y: number, hr: number): void {
@@ -434,6 +500,10 @@ function drawPattern(g: G, c: Character, x: number, y: number, hr: number): void
       for (const [dx, dy, s] of [[-0.6, 0.35, 0.18], [0.58, 0.4, 0.15], [0.05, 0.72, 0.13]] as const) {
         g.fillCircle(x + dx * hr, y + dy * hr, hr * s);
       }
+      return;
+    case 'belly':
+      // A pale face, so a very dark character still shows its eyes.
+      g.fillStyle(0xffffff, 0.92).fillEllipse(x, y + hr * 0.2, hr * 1.42, hr * 1.5);
   }
 }
 
