@@ -2,6 +2,8 @@
 // Both are plain audio files in `public/`, so they are fetched only when a
 // match starts and never weigh on the first load of the game.
 
+import { isMuted, onMute } from './audio';
+
 const KEY = 'bm-music';
 // Served from `public/`, next to the page itself.
 const URL_MUSIC = new URL('music.mp3', document.baseURI).href;
@@ -26,6 +28,22 @@ try {
 export function musicOn(): boolean {
   return on;
 }
+
+/** The soundtrack plays only if it is wanted *and* the game is not muted. */
+function audible(): boolean {
+  return on && !isMuted();
+}
+
+// Cutting the sound cuts everything, the soundtrack included; turning it back
+// on starts the music again if the match is still running.
+onMute((muted) => {
+  if (muted) {
+    music?.pause();
+    roar?.pause();
+    return;
+  }
+  if (inMatch && on && !roaring) startMusic();
+});
 
 function get(url: string, loop: boolean): HTMLAudioElement {
   const a = new Audio(url);
@@ -63,7 +81,7 @@ export function setMusicOn(v: boolean): void {
 
 export function startMusic(): void {
   inMatch = true;
-  if (!on) return;
+  if (!audible()) return;
   if (!music) music = get(URL_MUSIC, true);
   music.volume = VOLUME;
   play(music);
@@ -87,7 +105,7 @@ export function holdMusic(held: boolean): void {
     music?.pause();
     return;
   }
-  if (on && !roaring) play(music ?? (music = get(URL_MUSIC, true)));
+  if (audible() && !roaring) play(music ?? (music = get(URL_MUSIC, true)));
 }
 
 /**
@@ -95,7 +113,7 @@ export function holdMusic(held: boolean): void {
  * picks up where it left off once the roar is over.
  */
 export function goalRoar(): void {
-  if (!on) return;
+  if (!audible()) return;
   if (!roar) roar = get(URL_GOAL, false);
   roaring = true;
   music?.pause();
@@ -106,7 +124,7 @@ export function goalRoar(): void {
     if (!roaring) return;
     roaring = false;
     window.clearTimeout(resumeTimer);
-    if (on && inMatch) play(music ?? (music = get(URL_MUSIC, true)));
+    if (audible() && inMatch) play(music ?? (music = get(URL_MUSIC, true)));
   };
   roar.onended = back;
   // Belt and braces: resume even if the file never reports its end.

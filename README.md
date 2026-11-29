@@ -40,10 +40,11 @@ ceux qu'on a gagnés ; l'album a maintenant trois onglets (Tenues, Ballons, Pers
 `public/music.mp3` est la bande son jouée pendant les matchs (en boucle), et
 `public/goal.mp3` le cri du stade sur un but : il prend la place de la musique
 le temps qu'il dure, puis la musique repart où elle s'était arrêtée. Les deux
-viennent d'Anthony. Un bouton 🎵 à côté de la pause coupe la musique, et le
-réglage est retenu ; il est aussi dans l'écran de pause, à côté de « Son »,
-qui règle les bruitages. Les fichiers ne sont chargés qu'au premier match, donc
-le jeu s'ouvre toujours aussi vite.
+viennent d'Anthony. Le bouton 🔊 à côté de la pause coupe **tout le son** —
+bruitages, bande son et cri du stade — et le réglage est retenu. Dans l'écran de
+pause, « Son » fait la même chose, et « Musique » ne coupe que la bande son pour
+qui veut garder les bruitages. Les fichiers ne sont chargés qu'au premier match,
+donc le jeu s'ouvre toujours aussi vite.
 
 ## Sur le téléphone
 

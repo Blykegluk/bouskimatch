@@ -62,8 +62,8 @@ export class MatchScene extends Phaser.Scene {
   private netText!: Phaser.GameObjects.Text;
   private pauseLayer!: Phaser.GameObjects.Container;
   private pauseBtn = { x: 0, y: 0, r: 30 };
-  private musicBtn = { x: 0, y: 0, r: 26 };
-  private musicIcon!: Phaser.GameObjects.Text;
+  private muteBtn = { x: 0, y: 0, r: 26 };
+  private muteIcon!: Phaser.GameObjects.Text;
   private paused = false;
   private peerGone = false;
 
@@ -224,7 +224,7 @@ export class MatchScene extends Phaser.Scene {
     this.hint = this.add.text(0, 0, '', {
       fontFamily: FONT, fontSize: '19px', color: '#eaffea', stroke: '#0b3d1a', strokeThickness: 4,
     }).setOrigin(0.5);
-    this.musicIcon = this.add.text(0, 0, '🎵', { fontFamily: FONT, fontSize: '26px' }).setOrigin(0.5);
+    this.muteIcon = this.add.text(0, 0, '🔊', { fontFamily: FONT, fontSize: '26px' }).setOrigin(0.5);
     this.netText = this.add.text(0, 0, '', {
       fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffd23f',
       stroke: '#0b3d1a', strokeThickness: 5,
@@ -480,9 +480,12 @@ export class MatchScene extends Phaser.Scene {
         this.setPaused(!this.paused);
         return;
       }
-      if (Math.hypot(p.x - this.musicBtn.x, p.y - this.musicBtn.y) < this.musicBtn.r + 10) {
-        sfx.click();
-        setMusicOn(!musicOn());
+      if (Math.hypot(p.x - this.muteBtn.x, p.y - this.muteBtn.y) < this.muteBtn.r + 10) {
+        // The speaker cuts everything: effects and soundtrack alike.
+        const quiet = !isMuted();
+        setMuted(quiet);
+        // The click can only be heard on the way back on.
+        if (!quiet) sfx.click();
         this.refreshSoundLabel();
         return;
       }
@@ -574,9 +577,9 @@ export class MatchScene extends Phaser.Scene {
     this.netText.setPosition(w / 2, 148);
     this.pauseBtn.x = 54;
     this.pauseBtn.y = 48;
-    this.musicBtn.x = 122;
-    this.musicBtn.y = 48;
-    this.musicIcon?.setPosition(this.musicBtn.x, this.musicBtn.y);
+    this.muteBtn.x = 122;
+    this.muteBtn.y = 48;
+    this.muteIcon?.setPosition(this.muteBtn.x, this.muteBtn.y);
     // Turning the phone changes the size, so these panels are rebuilt to fit.
     if (this.pauseLayer) {
       const wasPaused = this.pauseLayer.visible;
@@ -1111,11 +1114,12 @@ export class MatchScene extends Phaser.Scene {
     ui.fillRect(pb.x - 10, pb.y - 12, 7, 24);
     ui.fillRect(pb.x + 3, pb.y - 12, 7, 24);
 
-    // Music on or off, right next to it.
-    const mb = this.musicBtn;
+    // The whole sound, on or off, right next to it.
+    const mb = this.muteBtn;
+    const loud = !isMuted();
     ui.fillStyle(0x0b3d1a, 0.55).fillCircle(mb.x, mb.y, mb.r);
-    ui.lineStyle(4, 0xffffff, musicOn() ? 0.8 : 0.4).strokeCircle(mb.x, mb.y, mb.r);
-    this.musicIcon.setText(musicOn() ? '🎵' : '🔇').setAlpha(musicOn() ? 1 : 0.55);
+    ui.lineStyle(4, 0xffffff, loud ? 0.8 : 0.4).strokeCircle(mb.x, mb.y, mb.r);
+    this.muteIcon.setText(loud ? '🔊' : '🔇').setAlpha(loud ? 1 : 0.55);
 
     // Scoreboard: a panel with a colour tab for each team.
     const pw = 372;

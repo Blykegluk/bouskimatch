@@ -12,6 +12,13 @@ export function isMuted(): boolean {
   return muted;
 }
 
+/** Anything else that makes a noise follows the master switch through this. */
+const watchers: ((muted: boolean) => void)[] = [];
+
+export function onMute(fn: (muted: boolean) => void): void {
+  watchers.push(fn);
+}
+
 export function setMuted(v: boolean): void {
   muted = v;
   try {
@@ -19,6 +26,7 @@ export function setMuted(v: boolean): void {
   } catch {
     // Nothing to remember it with; the setting lasts for this session only.
   }
+  for (const fn of watchers) fn(v);
 }
 
 /** Browsers only allow audio after a user gesture; call this from one. */
