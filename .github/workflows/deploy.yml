@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  # deploy-pages has to list the build artifact, which needs this.
+  actions: read
   pages: write
   id-token: write
 concurrency:
