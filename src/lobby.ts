@@ -2,7 +2,7 @@
 // keyboard and a share link are far easier that way than inside the canvas.
 
 import { sfx, unlockAudio } from './audio';
-import { CHARACTERS } from './characters';
+import { CHARACTERS, makeLineup } from './characters';
 import { GuestLink, HostLink, type NetError, type NetStatus, type StartMsg, normaliseCode, randomCode } from './net';
 import type { Difficulty, MatchMode, TeamLineup } from './sim';
 
@@ -16,6 +16,7 @@ export interface LobbyOpts {
   charId: string;
   difficulty: Difficulty;
   theme: string;
+  size: number;
   onPlay: (r: LobbyResult) => void;
   onCancel: () => void;
 }
@@ -67,8 +68,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''):
 const STATUS_TEXT: Record<NetStatus, string> = {
   idle: '',
   opening: 'Préparation…',
-  waiting: 'En attente de ton copain…',
-  connecting: 'Connexion…',
+  waiting: 'Donne le code à ton copain… j’attends qu’il arrive.',
+  connecting: 'Connexion au téléphone de ton copain…',
   connected: 'Connecté !',
   closed: 'Connexion perdue.',
   error: 'Ça n’a pas marché.',
@@ -79,6 +80,7 @@ const ERROR_TEXT: Record<NetError, string> = {
   'no-such-game': '😕 Pas de partie avec ce code. Vérifie les lettres !',
   'code-taken': 'Ce code est pris, on en prend un autre…',
   offline: '📡 Pas d’internet. Vérifie le wifi et réessaie.',
+  timeout: '⏳ Vos deux téléphones n’arrivent pas à se parler. Le plus simple : le même wifi tous les deux.',
   other: '😕 Ça n’a pas marché. Réessaie.',
 };
 
@@ -117,19 +119,13 @@ export function openLobby(opts: LobbyOpts): () => void {
     const by = (id: string) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
     const mine = by(hostChar);
     const yours = by(otherChar === hostChar ? (CHARACTERS.find((c) => c.id !== hostChar) ?? CHARACTERS[1]).id : otherChar);
-    const rest = CHARACTERS.filter((c) => c.id !== mine.id && c.id !== yours.id);
-    const pick = (i: number) => rest[i % rest.length];
+    // Side by side needs at least two outfield players, one for each child.
+    const n = mode === 'coop' ? Math.max(2, opts.size) : opts.size;
+    const used = new Set<string>();
     if (mode === 'coop') {
-      // Both children on the same team: seat 0 is the forward, seat 1 the defender.
-      return {
-        home: { fwd: mine, def: yours, gk: pick(0) },
-        away: { fwd: pick(1), def: pick(2), gk: pick(3) },
-      };
+      return { home: makeLineup([mine, yours], n, used), away: makeLineup([], n, used) };
     }
-    return {
-      home: { fwd: mine, def: pick(0), gk: pick(1) },
-      away: { fwd: yours, def: pick(2), gk: pick(3) },
-    };
+    return { home: makeLineup([mine], n, used), away: makeLineup([yours], n, used) };
   };
 
   // ---------------------------------------------------------------- views
@@ -190,6 +186,7 @@ export function openLobby(opts: LobbyOpts): () => void {
     const row = el('div', 'bm-row');
     row.append(share, back);
     card.append(row, el('div', 'bm-note', 'Ton copain ouvre le lien, ou tape le code dans « Rejoindre ».'));
+    card.append(el('div', 'bm-note', 'Gardez le jeu ouvert sur les deux téléphones — et le même wifi, c’est plus sûr.'));
 
     const host = new HostLink({
       onStatus: (s, error) => { state.textContent = statusText(s, error); },

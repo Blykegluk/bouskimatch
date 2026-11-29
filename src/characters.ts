@@ -2,6 +2,8 @@
 // entries in this list: no code change needed. Everything is drawn from these
 // numbers, so a whole roster costs no download at all.
 
+import type { TeamLineup } from './sim';
+
 export type EarStyle = 'cat' | 'antenna' | 'horns' | 'frog' | 'tentacles' | 'fin';
 export type EyeStyle = 'two' | 'three' | 'visor' | 'big';
 export type Pattern = 'stripes' | 'bolts' | 'spots' | 'none';
@@ -62,4 +64,24 @@ export const CHARACTERS: Character[] = [
 
 export function characterById(id: string): Character {
   return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
+}
+
+/**
+ * Fill one side: the chosen characters first, then whoever is still free.
+ * With big teams the roster runs out, so it starts over rather than refusing.
+ */
+export function makeLineup(leads: Character[], n: number, used: Set<string>): TeamLineup {
+  const out: Character[] = [];
+  const take = (c: Character) => { out.push(c); used.add(c.id); };
+  for (const c of leads) if (out.length < n) take(c);
+  let k = 0;
+  while (out.length < n) {
+    const free = CHARACTERS.filter((c) => !used.has(c.id));
+    take(free.length ? free[k % free.length] : CHARACTERS[(out.length + k) % CHARACTERS.length]);
+    k++;
+  }
+  const free = CHARACTERS.filter((c) => !used.has(c.id));
+  const gk = free.length ? free[0] : CHARACTERS[(n + used.size) % CHARACTERS.length];
+  used.add(gk.id);
+  return { out, gk };
 }

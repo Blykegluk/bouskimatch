@@ -36,7 +36,7 @@ const NET_DRAG = 9;
 const WALL_BOUNCE = 0.72;
 const NET_BOUNCE = 0.12;
 const POST_R = 7;
-const KEEPER_SPEED = 175;
+const KEEPER_SPEED = 205;
 const GOAL_PAUSE = 2.6;
 const KICKOFF_PAUSE = 1.1;
 // How far outside the goal mouth a shot may point and still be bent on target.
@@ -68,9 +68,22 @@ export interface Seat {
   idx: number;
 }
 
-export function seatsFor(mode: MatchMode): Seat[] {
-  if (mode === 'coop') return [{ team: 0, idx: 0 }, { team: 0, idx: 1 }];
-  if (mode === 'versus') return [{ team: 0, idx: 0 }, { team: 1, idx: 3 }];
+/** Outfield players per side; each side also has a keeper. */
+export type TeamSize = 1 | 2 | 4;
+export const TEAM_SIZES: TeamSize[] = [1, 2, 4];
+
+/**
+ * Players are laid out team by team: team 0's outfielders, team 0's keeper,
+ * then team 1's outfielders and keeper. So with `n` outfielders a side,
+ * team 1 starts at index n + 1.
+ */
+export function firstOutfield(team: 0 | 1, n: number): number {
+  return team === 0 ? 0 : n + 1;
+}
+
+export function seatsFor(mode: MatchMode, n = 2): Seat[] {
+  if (mode === 'coop') return [{ team: 0, idx: 0 }, { team: 0, idx: Math.min(1, n - 1) }];
+  if (mode === 'versus') return [{ team: 0, idx: 0 }, { team: 1, idx: n + 1 }];
   return [{ team: 0, idx: 0 }];
 }
 
@@ -126,6 +139,12 @@ export interface Player {
   prevShoot: boolean;
   prevSlide: boolean;
   prevSpecial: boolean;
+  /** Where this player sits across the pitch, -1 (top) to 1 (bottom). */
+  lane: number;
+  /** Seconds an opponent has been leaning on the ball carrier. */
+  press: number;
+  /** Seconds the carrier has been going nowhere, so the AI can get rid of it. */
+  stuck: number;
   /** AI only: time left before it re-decides. */
   think: number;
   aimErrX: number;
@@ -214,30 +233,40 @@ export interface CharStats {
 }
 
 export interface TeamLineup {
-  fwd: CharStats;
-  def: CharStats;
+  /** One per outfield player: its length sets the size of the match. */
+  out: CharStats[];
   gk: CharStats;
 }
 
-function makePlayer(team: 0 | 1, role: 'fwd' | 'def' | 'gk', char: CharStats): Player {
+function makePlayer(team: 0 | 1, role: 'fwd' | 'def' | 'gk', char: CharStats, lane: number): Player {
   return {
     team, keeper: role === 'gk', role, charId: char.id, speedMul: char.speed, powerMul: char.power,
     x: 0, y: 0, vx: 0, vy: 0, fx: team === 0 ? 1 : -1, fy: 0,
     charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, superSlide: false,
     prevShoot: false, prevSlide: false, prevSpecial: false,
-    think: 0, aimErrX: 0, aimErrY: 0,
+    lane, press: 0, stuck: 0, think: 0, aimErrX: 0, aimErrY: 0,
   };
+}
+
+/** Outfielders alternate forward, defender, so each line is spread out. */
+function buildTeam(team: 0 | 1, lineup: TeamLineup, n: number): Player[] {
+  const out: Player[] = [];
+  for (let i = 0; i < n; i++) {
+    const lane = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
+    const char = lineup.out[i % lineup.out.length];
+    out.push(makePlayer(team, i % 2 === 0 ? 'fwd' : 'def', char, lane));
+  }
+  out.push(makePlayer(team, 'gk', lineup.gk, 0));
+  return out;
 }
 
 export function createState(
   difficulty: Difficulty, home: TeamLineup, away: TeamLineup, seed = 12345, mode: MatchMode = 'solo',
 ): GameState {
-  const seats = seatsFor(mode);
+  const n = Math.max(1, Math.min(4, home.out.length || 2));
+  const seats = seatsFor(mode, n);
   const s: GameState = {
-    players: [
-      makePlayer(0, 'fwd', home.fwd), makePlayer(0, 'def', home.def), makePlayer(0, 'gk', home.gk),
-      makePlayer(1, 'fwd', away.fwd), makePlayer(1, 'def', away.def), makePlayer(1, 'gk', away.gk),
-    ],
+    players: [...buildTeam(0, home, n), ...buildTeam(1, away, n)],
     ball: { x: F.w / 2, y: F.h / 2, vx: 0, vy: 0, owner: -1, spin: 0, power: 0, lastTouch: -1 },
     score: [0, 0],
     teams: [{ meter: 0 }, { meter: 0 }],
@@ -278,11 +307,11 @@ function kickoff(s: GameState, withBall: 0 | 1): void {
       p.x = keeperHomeX(p.team);
       p.y = midY;
     } else if (p.role === 'fwd') {
-      p.x = F.w / 2 - dir * (p.team === withBall ? 70 : 150);
-      p.y = midY + (p.team === 0 ? -70 : 70);
+      p.x = F.w / 2 - dir * (p.team === withBall ? 70 : 170);
+      p.y = midY + p.lane * 150 + (p.lane === 0 ? (p.team === 0 ? -60 : 60) : 0);
     } else {
       p.x = F.w / 2 - dir * 300;
-      p.y = midY + (p.team === 0 ? 90 : -90);
+      p.y = midY + p.lane * 190;
     }
   }
   const starter = s.players.findIndex((p) => p.team === withBall && p.role === 'fwd');
@@ -375,9 +404,17 @@ function passTarget(s: GameState, idx: number): number {
     const dy = m.y - p.y;
     const d = Math.hypot(dx, dy);
     if (d < 70 || d > 650) return;
-    // Prefer teammates ahead of the ball and roughly where the player is facing.
+    // Prefer team-mates ahead of the ball, roughly where the player is
+    // facing, free of markers, and with nobody standing in the way.
     const facing = (dx / d) * p.fx + (dy / d) * p.fy;
-    const score = (dx * dir) / 100 + facing * 2.2 - d / 400;
+    let open = 0;
+    let blocked = false;
+    s.players.forEach((q) => {
+      if (q.team === p.team || q.keeper || q.stunT > 0) return;
+      open -= Math.max(0, 1 - Math.hypot(q.x - m.x, q.y - m.y) / 200) * 2;
+      if (laneGap(p.x, p.y, m.x, m.y, q) < 50) blocked = true;
+    });
+    const score = (dx * dir) / 100 + facing * 2.2 - d / 400 + open - (blocked ? 3.5 : 0);
     if (score > bestScore) { bestScore = score; best = i; }
   });
   return best;
@@ -447,6 +484,8 @@ function useAbility(s: GameState, idx: number): void {
 function updateField(s: GameState, idx: number, inp: PlayerInput, dt: number): void {
   const p = s.players[idx];
   const frozen = s.phase !== 'play';
+  // The pressing timer fades as soon as contact stops.
+  p.press = Math.max(0, p.press - dt * 1.6);
 
   p.slideCd = Math.max(0, p.slideCd - dt);
   p.kickCd = Math.max(0, p.kickCd - dt);
@@ -528,13 +567,15 @@ function updateKeeper(s: GameState, idx: number, dt: number): void {
   const approach = b.vx * sign;
   if (approach > 60) {
     const t = ((home - b.x) * sign) / approach;
-    if (t > 0 && t < 0.8) ty = b.y + b.vy * t;
+    if (t > 0 && t < 1.0) ty = b.y + b.vy * t;
   }
   ty = clamp(ty, F.goalTop + 14, F.goalBottom - 14);
   const dist = Math.hypot(b.x - home, b.y - p.y);
   const tx = home - sign * 30 * clamp((420 - dist) / 420, 0, 1);
   const diffMul = p.team === 1 ? DIFFS[s.difficulty].speed : 1;
-  const speed = s.phase === 'play' ? KEEPER_SPEED * diffMul : 0;
+  // One against one has no defender in front, so the keeper gives a chance.
+  const alone = s.players.length <= 4 ? 0.86 : 1;
+  const speed = s.phase === 'play' ? KEEPER_SPEED * diffMul * alone : 0;
 
   p.vx = clamp((tx - p.x) * 6, -speed, speed);
   p.vy = clamp((ty - p.y) * 6, -speed, speed);
@@ -593,6 +634,29 @@ function collidePlayers(s: GameState): void {
         return true;
       };
       if (!tackle(i, j)) tackle(j, i);
+
+      // Leaning on the carrier shakes the ball loose after a moment. Without
+      // this, a faster player can pin the carrier in a corner for ever.
+      const owner = s.ball.owner;
+      if ((owner === i || owner === j) && a.team !== b.team) {
+        const pressed = owner === i ? a : b;
+        const presser = owner === i ? b : a;
+        if (presser.stunT <= 0 && !presser.keeper) {
+          presser.press += 1 / 60;
+          if (presser.press > 1.2) {
+            presser.press = 0;
+            pressed.charge = -1;
+            pressed.kickCd = 0.35;
+            s.ball.owner = -1;
+            const away = owner === i ? 1 : -1;
+            s.ball.vx = nx * 260 * away;
+            s.ball.vy = ny * 260 * away;
+            s.ball.lastTouch = presser.team;
+            addMeter(s, presser.team, 0.06);
+            s.events.push({ type: 'slide', x: s.ball.x, y: s.ball.y });
+          }
+        }
+      }
 
       // Simple separation so nobody overlaps.
       const push = (min - d) / 2;
@@ -740,20 +804,96 @@ function ballWalls(s: GameState): -1 | 0 | 1 {
 
 // ------------------------------------------------------------------ the AI
 
+/** The next closest team-mate to a point, ignoring the keeper and the chaser. */
+function secondNearest(s: GameState, team: 0 | 1, x: number, y: number, skip: number): number {
+  let best = -1;
+  let bestD = Infinity;
+  s.players.forEach((p, i) => {
+    if (i === skip || p.team !== team || p.keeper || p.stunT > 0) return;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
 function homeSpot(s: GameState, p: Player): [number, number] {
   const b = s.ball;
   const dir = attackDir(p.team);
   const midY = (F.top + F.bottom) / 2;
+  // Without the ball, forwards stay up the pitch ready for a counter while
+  // defenders drop between the ball and their own goal — and the closer the
+  // ball gets, the more they guard the middle of it.
   if (p.role === 'fwd') {
     return [
-      clamp(b.x + dir * 150, F.left + 150, F.right - 150),
-      clamp(b.y + (b.y > midY ? -110 : 110), F.top + 60, F.bottom - 60),
+      clamp(b.x + dir * 130, F.left + 130, F.right - 130),
+      clamp(b.y + p.lane * 130, F.top + 60, F.bottom - 60),
     ];
   }
+  const ownGoalX = p.team === 0 ? F.left : F.right;
+  const guard = clamp(1 - Math.abs(b.x - ownGoalX) / 520, 0, 1);
+  const loose = b.y * 0.55 + midY * 0.45 + p.lane * 130;
+  const tight = midY + (b.y - midY) * 0.3 + p.lane * 70;
   return [
-    clamp(b.x - dir * 190, F.left + 110, F.right - 110),
-    clamp((b.y + midY) / 2, F.top + 70, F.bottom - 70),
+    clamp(b.x - dir * 185, F.left + 100, F.right - 100),
+    clamp(loose * (1 - guard) + tight * guard, F.top + 70, F.bottom - 70),
   ];
+}
+
+/** Distance from an opponent to the line a pass would travel along. */
+function laneGap(ax: number, ay: number, bx: number, by: number, q: Player): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy || 1;
+  const t = clamp(((q.x - ax) * vx + (q.y - ay) * vy) / len2, 0, 1);
+  return Math.hypot(q.x - (ax + vx * t), q.y - (ay + vy * t));
+}
+
+/**
+ * How good a spot is to receive a pass: away from opponents, with nobody
+ * standing in the ball's way, at a sensible distance, and forward if possible.
+ */
+function openness(s: GameState, p: Player, holder: Player, x: number, y: number): number {
+  const dir = attackDir(p.team);
+  let score = ((x - holder.x) * dir) / 420;
+  score -= Math.abs(Math.hypot(x - holder.x, y - holder.y) - 280) / 130;
+  for (const q of s.players) {
+    if (q === p || q === holder || q.keeper) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (q.team === p.team) {
+      // Do not stand on a team-mate.
+      score -= Math.max(0, 1 - d / 170) * 1.5;
+      continue;
+    }
+    if (q.stunT > 0) continue;
+    score -= Math.max(0, 1 - d / 210) * 2.4;
+    if (laneGap(holder.x, holder.y, x, y, q) < 54) score -= 1.9;
+  }
+  return score;
+}
+
+/**
+ * Where to run when a team-mate has the ball: offer a pass instead of
+ * following the carrier around. Defenders stay behind as a safe way out.
+ */
+function supportSpot(s: GameState, p: Player, holder: Player): [number, number] {
+  const dir = attackDir(p.team);
+  const midY = (F.top + F.bottom) / 2;
+  const ahead = p.role === 'fwd' ? 250 : -130;
+  const baseX = clamp(holder.x + dir * ahead, F.left + 90, F.right - 90);
+  const baseY = clamp(midY + p.lane * 200 + (holder.y - midY) * 0.3, F.top + 60, F.bottom - 60);
+  let bx = baseX;
+  let by = baseY;
+  let best = -Infinity;
+  // Try the spot itself and a ring around it; keep the most open one.
+  for (let k = 0; k < 7; k++) {
+    const ang = ((k - 1) / 6) * Math.PI * 2;
+    const rad = k === 0 ? 0 : 120;
+    const cx = clamp(baseX + Math.cos(ang) * rad, F.left + 70, F.right - 70);
+    const cy = clamp(baseY + Math.sin(ang) * rad, F.top + 50, F.bottom - 50);
+    const score = openness(s, p, holder, cx, cy);
+    if (score > best) { best = score; bx = cx; by = cy; }
+  }
+  return [bx, by];
 }
 
 function nearestTo(s: GameState, team: 0 | 1, x: number, y: number, taken?: Set<number>): number {
@@ -792,6 +932,17 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
   let ty: number;
 
   if (b.owner === idx) {
+    // Going nowhere with the ball: hit it upfield rather than stall there.
+    p.stuck = Math.hypot(p.vx, p.vy) < 45 ? p.stuck + dt : 0;
+    if (p.stuck > 0.7) {
+      p.stuck = 0;
+      const midY = (F.top + F.bottom) / 2;
+      const dx = goalX - p.x;
+      const dy = midY - p.y;
+      const dl = Math.hypot(dx, dy) || 1;
+      kick(s, idx, dx / dl, dy / dl, 980);
+      return inp;
+    }
     const goalDist = Math.abs(goalX - p.x);
     let pressure = Infinity;
     s.players.forEach((q) => {
@@ -817,10 +968,10 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
       // Quick tap: a pass.
       if (passTarget(s, idx) >= 0) { inp.shoot = p.charge < 0; }
     }
-  } else if (weHaveIt) {
-    [tx, ty] = homeSpot(s, p);
-    tx += p.aimErrX * 0.2;
-    ty += p.aimErrY * 0.2;
+  } else if (weHaveIt && holder) {
+    [tx, ty] = supportSpot(s, p, holder);
+    tx += p.aimErrX * 0.12;
+    ty += p.aimErrY * 0.12;
   } else if (idx === chaser) {
     tx = b.x + b.vx * 0.12 + p.aimErrX * 0.35;
     ty = b.y + b.vy * 0.12 + p.aimErrY * 0.35;
@@ -829,6 +980,17 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
       if (d < 72 && p.slideCd <= 0 && chance(0.45)) inp.slide = true;
       if (d < cfg.press && s.teams[p.team].meter >= 1 && chance(0.6)) inp.special = true;
     }
+  } else if (holder && holder.team !== p.team && idx === secondNearest(s, p.team, b.x, b.y, chaser)
+      && (holder.x - (p.team === 0 ? F.left : F.right)) * dir < 420) {
+    // The ball is coming our way: the next player back shadows the carrier
+    // on the goal side instead of leaving it to the chaser alone.
+    const ownGoalX = p.team === 0 ? F.left : F.right;
+    const gy = (F.top + F.bottom) / 2;
+    const vx = ownGoalX - holder.x;
+    const vy = gy - holder.y;
+    const vl = Math.hypot(vx, vy) || 1;
+    tx = holder.x + (vx / vl) * 90;
+    ty = holder.y + (vy / vl) * 90;
   } else {
     [tx, ty] = homeSpot(s, p);
     tx -= dir * 60;

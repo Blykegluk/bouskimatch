@@ -13,7 +13,9 @@ import {
 } from '../src/sim.ts';
 
 const CH = { id: 'tigrou', speed: 1, power: 1 };
-const LINEUP: TeamLineup = { fwd: CH, def: CH, gk: CH };
+const lineup = (n: number): TeamLineup => ({ out: Array.from({ length: n }, () => CH), gk: CH });
+const SIZE = Number(process.argv[3] ?? 2);
+const LINEUP: TeamLineup = lineup(SIZE);
 
 function freshAll(difficulty: Difficulty, seed: number): GameState {
   const s = createState(difficulty, LINEUP, LINEUP, seed);

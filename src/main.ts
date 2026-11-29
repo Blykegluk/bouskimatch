@@ -8,7 +8,10 @@ const gameWidth = () => {
   // A hidden tab can report a 0x0 window; fall back to the base width.
   const ratio = window.innerWidth / window.innerHeight;
   if (!Number.isFinite(ratio) || ratio <= 0) return 1280;
-  return Math.round(Phaser.Math.Clamp(HEIGHT * ratio, 1280, 1720));
+  // Rounded in steps, so the address bar sliding away does not keep
+  // changing the size (and with it the position of every button).
+  const wide = Phaser.Math.Clamp(HEIGHT * ratio, 1280, 1720);
+  return Math.round(wide / 40) * 40;
 };
 
 const game = new Phaser.Game({
@@ -28,9 +31,17 @@ const game = new Phaser.Game({
 // Handle used by the automated browser checks.
 (window as unknown as Record<string, unknown>).__game = game;
 
-const resize = () => game.scale.setGameSize(gameWidth(), HEIGHT);
+const resize = () => {
+  game.scale.setGameSize(gameWidth(), HEIGHT);
+  // Phaser remembers how big its box was; on a phone the browser bars move
+  // without always telling it, and then taps land next to the buttons.
+  game.scale.refresh();
+};
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+const holder = document.getElementById('game');
+if (holder && 'ResizeObserver' in window) new ResizeObserver(resize).observe(holder);
+window.visualViewport?.addEventListener('resize', resize);
 
 // Fullscreen (and landscape lock where the browser allows it) for phones.
 const goFullscreen = () => {
@@ -41,12 +52,29 @@ const goFullscreen = () => {
       .catch(() => undefined);
   }
 };
+// iPhones have no fullscreen in Safari: installing the game to the home
+// screen is the only way, so the button explains how instead of failing.
+const nav = navigator as Navigator & { standalone?: boolean };
+const standalone = nav.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canFullscreen = !!document.documentElement.requestFullscreen && document.fullscreenEnabled;
+const iosPanel = document.getElementById('ios');
+const showIosHelp = () => { if (iosPanel) iosPanel.style.display = 'flex'; };
+document.getElementById('iosOk')?.addEventListener('click', () => {
+  if (iosPanel) iosPanel.style.display = 'none';
+});
+
 const fsButton = document.getElementById('fs');
-if (fsButton && document.fullscreenEnabled && window.matchMedia('(pointer: coarse)').matches) {
+const touch = window.matchMedia('(pointer: coarse)').matches;
+if (fsButton && touch && !standalone && (canFullscreen || iOS)) {
   fsButton.style.display = 'block';
-  fsButton.addEventListener('click', goFullscreen);
+  fsButton.addEventListener('click', canFullscreen ? goFullscreen : showIosHelp);
 }
-document.getElementById('rotate')?.addEventListener('click', goFullscreen);
+document.getElementById('rotate')?.addEventListener('click', () => {
+  if (canFullscreen) goFullscreen();
+  else if (iOS && !standalone) showIosHelp();
+});
 
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

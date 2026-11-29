@@ -9,7 +9,25 @@ import { NO_INPUT } from './sim';
 /** No I, O, 0 or 1: they are read wrong out loud. */
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const CODE_LEN = 4;
-const PREFIX = 'bouskimatch-v1-';
+// Bumped whenever the match data on the wire changes, so two phones running
+// different versions of the game cannot pair up and then disagree.
+const PREFIX = 'bouskimatch-v2-';
+
+/**
+ * Phones find each other through these. STUN is enough when at least one of
+ * the two networks lets a direct link through; the strictest ones would need
+ * a relay, and there is no free relay without an account.
+ */
+const ICE: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+
+const PEER_OPTS = { debug: 0, config: { iceServers: ICE } } as const;
+
+/** How long to wait before telling a child it is not going to work. */
+const CONNECT_TIMEOUT = 20000;
 
 export function randomCode(): string {
   let c = '';
@@ -166,7 +184,7 @@ export class SnapshotBuffer {
 export type NetStatus = 'idle' | 'opening' | 'waiting' | 'connecting' | 'connected' | 'closed' | 'error';
 
 /** What went wrong, in terms the game can turn into a sentence for a child. */
-export type NetError = 'no-such-game' | 'code-taken' | 'offline' | 'other';
+export type NetError = 'no-such-game' | 'code-taken' | 'offline' | 'timeout' | 'other';
 
 export interface NetHandlers {
   onStatus?: (status: NetStatus, error?: NetError) => void;
@@ -202,9 +220,22 @@ class Link {
     return 'other';
   }
 
+  protected timer: number | null = null;
+
+  /** Nothing happened for too long: say so instead of spinning for ever. */
+  protected armTimeout(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (!this.closed && !this.ready) this.status('error', 'timeout');
+    }, CONNECT_TIMEOUT) as unknown as number;
+  }
+
   protected bind(conn: DataConnection): void {
     this.conn = conn;
-    conn.on('open', () => this.status('connected'));
+    conn.on('open', () => {
+      if (this.timer !== null) clearTimeout(this.timer);
+      this.status('connected');
+    });
     conn.on('data', (raw) => this.receive(raw as Msg));
     conn.on('close', () => { if (!this.closed) { this.h.onPeerLeft?.(); this.status('closed'); } });
     conn.on('error', () => { if (!this.closed) { this.h.onPeerLeft?.(); this.status('closed'); } });
@@ -234,6 +265,7 @@ class Link {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    if (this.timer !== null) clearTimeout(this.timer);
     this.post({ t: 'bye' });
     try { this.conn?.close(); } catch { /* already gone */ }
     try { this.peer?.destroy(); } catch { /* already gone */ }
@@ -249,7 +281,7 @@ export class HostLink extends Link {
     super(handlers);
     this.code = code;
     this.status('opening');
-    this.peer = new Peer(PREFIX + code, { debug: 0 });
+    this.peer = new Peer(PREFIX + code, PEER_OPTS);
     this.peer.on('open', () => this.status('waiting'));
     this.peer.on('connection', (conn) => {
       if (this.conn) { conn.close(); return; } // one guest at a time
@@ -281,14 +313,30 @@ export class GuestLink extends Link {
   constructor(handlers: NetHandlers, readonly code: string, private charId = 'tigrou') {
     super(handlers);
     this.status('opening');
-    this.peer = new Peer({ debug: 0 });
+    this.peer = new Peer(PEER_OPTS);
     this.peer.on('open', () => {
       this.status('connecting');
-      const conn = this.peer!.connect(PREFIX + code, { reliable: true });
-      this.bind(conn);
-      conn.on('open', () => this.post({ t: 'hello', charId: this.charId }));
+      this.armTimeout();
+      this.dial();
     });
-    this.peer.on('error', (e) => this.status('error', this.classify(e)));
+    this.peer.on('error', (e) => {
+      // The host's phone is sometimes a second or two behind: try once more.
+      if (this.classify(e) === 'no-such-game' && this.tries < 2) {
+        setTimeout(() => { if (!this.closed) this.dial(); }, 1500);
+        return;
+      }
+      this.status('error', this.classify(e));
+    });
+  }
+
+  private tries = 0;
+
+  private dial(): void {
+    if (this.closed || !this.peer) return;
+    this.tries += 1;
+    const conn = this.peer.connect(PREFIX + this.code, { reliable: true });
+    this.bind(conn);
+    conn.on('open', () => this.post({ t: 'hello', charId: this.charId }));
   }
 
   sendInput(inp: PlayerInput): void {

@@ -397,7 +397,7 @@ function drawFace(g: G, c: Character, x: number, y: number, hr: number, p: Playe
 /** A stand-in player, for drawing a character outside a match (menus). */
 export function previewPlayer(charId: string, x: number, y: number, team: 0 | 1 = 0): Player {
   return {
-    team, keeper: false, role: 'fwd', charId, speedMul: 1, powerMul: 1,
+    team, keeper: false, role: 'fwd', charId, speedMul: 1, powerMul: 1, lane: 0, press: 0, stuck: 0,
     // Looking at us, so the face shows in the menu.
     x, y, vx: 0, vy: 0, fx: 0, fy: 0.25,
     charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, superSlide: false,

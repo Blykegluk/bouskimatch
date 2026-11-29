@@ -20,7 +20,14 @@
         -webkit-touch-callout: none; overscroll-behavior: none;
         font-family: 'Trebuchet MS', 'Arial Rounded MT Bold', Arial, sans-serif;
       }
-      #game { position: fixed; inset: 0; }
+      /* Keep the pitch clear of the notch and the home bar on a phone. */
+      #game {
+        position: fixed;
+        top: env(safe-area-inset-top, 0px);
+        left: env(safe-area-inset-left, 0px);
+        right: env(safe-area-inset-right, 0px);
+        bottom: env(safe-area-inset-bottom, 0px);
+      }
       #fs {
         position: fixed; top: 10px; right: 10px; z-index: 5; display: none;
         width: 44px; height: 44px; border-radius: 12px; border: 0;
@@ -35,12 +42,36 @@
       #rotate .icon { font-size: 90px; animation: turn 1.6s ease-in-out infinite; }
       @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
       @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+      #ios {
+        position: fixed; inset: 0; z-index: 20; display: none;
+        background: rgba(6, 43, 18, .93); color: #fff; padding: 24px;
+        align-items: center; justify-content: center; flex-direction: column; text-align: center;
+      }
+      #ios h2 { font-size: 26px; margin: 0 0 14px; color: #ffe14d; }
+      #ios p { font-size: 19px; margin: 6px 0; max-width: 520px; line-height: 1.45; }
+      #ios .step { display: flex; align-items: center; gap: 10px; justify-content: center; margin: 10px 0; }
+      #ios .num {
+        width: 30px; height: 30px; border-radius: 15px; background: #ffe14d; color: #12612a;
+        font-weight: bold; display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+      }
+      #ios button {
+        margin-top: 20px; padding: 12px 26px; font-size: 20px; font-weight: bold;
+        border: 0; border-radius: 14px; background: #2f7bff; color: #fff;
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
     <button id="fs" aria-label="Plein écran">⛶</button>
     <div id="rotate"><div class="icon">📱</div><div>Tourne ton téléphone !</div></div>
+    <div id="ios">
+      <h2>Jouer en grand sur iPhone</h2>
+      <p>Safari ne sait pas passer en plein écran. En installant le jeu, il s'ouvre comme une application, sans barres.</p>
+      <div class="step"><div class="num">1</div><div>Touche <strong>Partager</strong> ⬆️ en bas de Safari</div></div>
+      <div class="step"><div class="num">2</div><div>Choisis <strong>« Sur l'écran d'accueil »</strong></div></div>
+      <div class="step"><div class="num">3</div><div>Lance Bouskimatch depuis l'icône 🏆</div></div>
+      <button id="iosOk">D'accord</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

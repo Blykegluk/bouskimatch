@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import { isMuted, setMuted, sfx, unlockAudio } from './audio';
-import { CHARACTERS, characterById } from './characters';
+import { CHARACTERS, characterById, makeLineup } from './characters';
 import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net';
 import { ballsToNext, finishMatch, levelRatio, MAX_LEVEL, type MatchTally } from './progress';
 import {
   CHARGE_MAX, DIFFS, F, MATCH_TIME, NO_INPUT, PLAYER_R, STEP,
-  abilityFor, createState, playerRadius, step,
+  abilityFor, createState, firstOutfield, playerRadius, step,
   type AbilityKind, type Difficulty, type GameState, type Player, type PlayerInput, type SimEvent, type TeamLineup,
 } from './sim';
 import {
@@ -45,6 +45,7 @@ export class MatchScene extends Phaser.Scene {
   private acc = 0;
   private charPick = 0;
   private pitchTheme = 'stade';
+  private teamSize = 2;
   private difficulty: Difficulty = 'easy';
   /** 'solo' plays alone; 'host' runs the match for both; 'guest' draws what the host sends. */
   private role: 'solo' | 'host' | 'guest' = 'solo';
@@ -100,12 +101,13 @@ export class MatchScene extends Phaser.Scene {
   }
 
   init(data: {
-    charPick?: number; difficulty?: Difficulty; theme?: string;
+    charPick?: number; difficulty?: Difficulty; theme?: string; size?: number;
     role?: 'solo' | 'host' | 'guest'; link?: HostLink | GuestLink; start?: Omit<StartMsg, 't'>;
   }): void {
     this.charPick = data.charPick ?? 0;
     this.difficulty = data.difficulty ?? 'easy';
     this.pitchTheme = data.start?.theme ?? data.theme ?? (this.registry.get('themePick') as string) ?? 'stade';
+    this.teamSize = data.start?.home.out.length ?? data.size ?? (this.registry.get('sizePick') as number) ?? 2;
     this.role = data.role ?? 'solo';
     this.link = data.link ?? null;
     this.start = data.start ?? null;
@@ -124,12 +126,11 @@ export class MatchScene extends Phaser.Scene {
       this.state = createState(st.difficulty, st.home, st.away, st.seed, st.mode);
       this.difficulty = st.difficulty;
     } else {
-      // Lineups: the chosen character leads your team, the rest are shared out.
+      // Line-ups: the chosen character leads your team, the rest are shared out.
       const mine = CHARACTERS[this.charPick % CHARACTERS.length];
-      const rest = CHARACTERS.filter((c) => c.id !== mine.id);
-      const pick = (i: number) => rest[i % rest.length];
-      const home: TeamLineup = { fwd: mine, def: pick(0), gk: pick(1) };
-      const away: TeamLineup = { fwd: pick(2), def: pick(3), gk: pick(4) };
+      const used = new Set<string>();
+      const home: TeamLineup = makeLineup([mine], this.teamSize, used);
+      const away: TeamLineup = makeLineup([], this.teamSize, used);
       this.state = createState(this.difficulty, home, away, Math.floor(Math.random() * 1e9));
     }
     this.bindLink();
@@ -398,7 +399,7 @@ export class MatchScene extends Phaser.Scene {
       this.scene.restart({ role: 'host', link: this.link, start });
       return;
     }
-    this.scene.restart({ charPick: this.charPick, difficulty: this.difficulty, theme: this.pitchTheme });
+    this.scene.restart({ charPick: this.charPick, difficulty: this.difficulty, theme: this.pitchTheme, size: this.teamSize });
   }
 
   private quitToMenu(): void {
@@ -770,8 +771,9 @@ export class MatchScene extends Phaser.Scene {
 
   private refreshHud(): void {
     const s = this.state;
-    const mine = characterById(s.players[0].charId);
-    const theirs = characterById(s.players[3].charId);
+    const n = (s.players.length - 2) / 2;
+    const mine = characterById(s.players[firstOutfield(0, n)].charId);
+    const theirs = characterById(s.players[firstOutfield(1, n)].charId);
     const text = `${mine.face} ${s.score[0]}  –  ${s.score[1]} ${theirs.face}`;
     if (text !== this.lastScore) {
       this.lastScore = text;
