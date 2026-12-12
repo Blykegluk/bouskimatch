@@ -162,6 +162,29 @@ Je te montre le résultat en ligne à la fin de chaque lot, tu testes avec les
 enfants, et on corrige avant de passer au suivant. Si un lot ne te plaît pas,
 on le refait sans toucher au reste.
 
+### Placement des joueurs — 12/12
+
+Demande d'Anthony : en 2 contre 2 et 4 contre 4, les joueurs tenus par l'ordinateur
+allaient tous vers le ballon. Ils ont maintenant un rôle à chaque instant — un chasseur,
+un qui se propose pour la passe, le reste qui tient sa place — et une formation accrochée
+au terrain plutôt qu'au ballon (`formationSpot`), qui monte et descend avec le jeu à
+moitié seulement. Les lignes sont réparties en largeur dès la composition de l'équipe, et
+un joueur qui viserait la place d'un coéquipier se décale (`spreadOut`).
+
+Mesuré avec le nouvel outil `tools/spread.ts` (matchs 100 % ordinateur) :
+
+| | avant | après |
+|---|---|---|
+| 4v4, joueurs serrés autour du ballon (sur 8) | 4,87 | 3,38 |
+| 4v4, coéquipier le plus proche | 165 px | 219 px |
+| 2v2, joueurs serrés autour du ballon (sur 4) | 2,75 | 2,38 |
+| 2v2, coéquipier le plus proche | 220 px | 286 px |
+
+Des joueurs mieux placés jouent mieux : les niveaux ont été réglés à nouveau pour garder
+l'échelle d'avant (`node tools/balance.ts 24 <taille>`, victoires du bot « enfant ») —
+1v1 : 75 / 29 / 25 %, 2v2 : 100 / 54 / 46 %, 4v4 : 96 / 63 / 8 %. Sur les niveaux faciles
+le placement se relâche volontairement, pour que l'équipe ne soit pas une machine.
+
 ## 8. Côté technique (pour mémoire)
 
 - Un seul fichier `src/progress.ts` : les gains, les paliers, la liste des

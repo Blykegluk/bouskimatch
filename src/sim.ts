@@ -99,9 +99,9 @@ interface DiffCfg {
 }
 
 export const DIFFS: Record<Difficulty, DiffCfg> = {
-  easy: { speed: 0.74, react: 0.42, press: 170, shootRange: 330, error: 0.34, meter: 0.5, finish: 0.1 },
-  normal: { speed: 0.92, react: 0.22, press: 235, shootRange: 420, error: 0.15, meter: 0.85, finish: 0.62 },
-  champion: { speed: 1.0, react: 0.11, press: 310, shootRange: 490, error: 0.06, meter: 1.15, finish: 0.85 },
+  easy: { speed: 0.7, react: 0.44, press: 150, shootRange: 310, error: 0.34, meter: 0.5, finish: 0.1 },
+  normal: { speed: 0.84, react: 0.26, press: 200, shootRange: 395, error: 0.17, meter: 0.85, finish: 0.42 },
+  champion: { speed: 0.95, react: 0.13, press: 280, shootRange: 470, error: 0.07, meter: 1.15, finish: 0.72 },
 };
 
 export interface PlayerInput {
@@ -248,13 +248,25 @@ function makePlayer(team: 0 | 1, role: 'fwd' | 'def' | 'gk', char: CharStats, la
   };
 }
 
-/** Outfielders alternate forward, defender, so each line is spread out. */
+/**
+ * Outfielders alternate forward, defender, and each line is spread across the
+ * width of the pitch: two forwards stand either side of the middle rather than
+ * on top of each other, and the defenders sit wider still behind them.
+ */
 function buildTeam(team: 0 | 1, lineup: TeamLineup, n: number): Player[] {
+  const roles: ('fwd' | 'def')[] = [];
+  for (let i = 0; i < n; i++) roles.push(i % 2 === 0 ? 'fwd' : 'def');
+  const total = { fwd: roles.filter((r) => r === 'fwd').length, def: roles.filter((r) => r === 'def').length };
+  const seen = { fwd: 0, def: 0 };
   const out: Player[] = [];
   for (let i = 0; i < n; i++) {
-    const lane = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
-    const char = lineup.out[i % lineup.out.length];
-    out.push(makePlayer(team, i % 2 === 0 ? 'fwd' : 'def', char, lane));
+    const role = roles[i];
+    const m = total[role];
+    const k = seen[role]++;
+    const width = role === 'fwd' ? 0.62 : 1;
+    // On his own, a forward still leans one way and his defender the other.
+    const lane = n === 1 ? 0 : m === 1 ? (role === 'fwd' ? -0.5 : 0.5) : ((k / (m - 1)) * 2 - 1) * width;
+    out.push(makePlayer(team, role, lineup.out[i % lineup.out.length], lane));
   }
   out.push(makePlayer(team, 'gk', lineup.gk, 0));
   return out;
@@ -816,26 +828,48 @@ function secondNearest(s: GameState, team: 0 | 1, x: number, y: number, skip: nu
   return best;
 }
 
-function homeSpot(s: GameState, p: Player): [number, number] {
+/**
+ * Where a player stands when the ball is somebody else's business: a place on
+ * the pitch, not a place next to the ball. The whole shape slides up and down
+ * with the ball, but only part of the way, so a team keeps its two lines and
+ * its width instead of collapsing into a crowd around the ball.
+ */
+function formationSpot(s: GameState, p: Player): [number, number] {
   const b = s.ball;
   const dir = attackDir(p.team);
+  const midX = (F.left + F.right) / 2;
   const midY = (F.top + F.bottom) / 2;
-  // Without the ball, forwards stay up the pitch ready for a counter while
-  // defenders drop between the ball and their own goal — and the closer the
-  // ball gets, the more they guard the middle of it.
-  if (p.role === 'fwd') {
-    return [
-      clamp(b.x + dir * 130, F.left + 130, F.right - 130),
-      clamp(b.y + p.lane * 130, F.top + 60, F.bottom - 60),
-    ];
-  }
-  const ownGoalX = p.team === 0 ? F.left : F.right;
-  const guard = clamp(1 - Math.abs(b.x - ownGoalX) / 520, 0, 1);
-  const loose = b.y * 0.55 + midY * 0.45 + p.lane * 130;
-  const tight = midY + (b.y - midY) * 0.3 + p.lane * 70;
+  // +1 when the ball is deep in the other half, -1 when it is in ours.
+  const push = clamp(((b.x - midX) / ((F.right - F.left) / 2)) * dir, -1, 1);
+  const line = p.role === 'fwd' ? 170 : -215;
+  const x = midX + dir * line + dir * push * 215;
+  const y = midY + p.lane * 168 + (b.y - midY) * 0.28;
   return [
-    clamp(b.x - dir * 185, F.left + 100, F.right - 100),
-    clamp(loose * (1 - guard) + tight * guard, F.top + 70, F.bottom - 70),
+    clamp(x, F.left + 95, F.right - 95),
+    clamp(y, F.top + 58, F.bottom - 58),
+  ];
+}
+
+/**
+ * Keep a target clear of team-mates: two players walking to nearly the same
+ * place is what makes a team look like a swarm.
+ */
+function spreadOut(s: GameState, p: Player, tx: number, ty: number): [number, number] {
+  let ox = 0;
+  let oy = 0;
+  for (const q of s.players) {
+    if (q === p || q.team !== p.team || q.keeper) continue;
+    const dx = tx - q.x;
+    const dy = ty - q.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 195 || d < 1) continue;
+    const push = (195 - d) * 0.8;
+    ox += (dx / d) * push;
+    oy += (dy / d) * push;
+  }
+  return [
+    clamp(tx + ox, F.left + 80, F.right - 80),
+    clamp(ty + oy, F.top + 52, F.bottom - 52),
   ];
 }
 
@@ -927,6 +961,11 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
   const chaser = nearestTo(s, p.team, b.x, b.y);
   const holder = b.owner >= 0 ? s.players[b.owner] : null;
   const weHaveIt = holder !== null && holder.team === p.team;
+  // When a team-mate carries the ball, only one player runs to offer a pass;
+  // the others hold their place so there is somewhere to pass to.
+  const support = weHaveIt && holder
+    ? nearestTo(s, p.team, holder.x + dir * 240, holder.y, new Set([b.owner]))
+    : -1;
 
   let tx: number;
   let ty: number;
@@ -968,10 +1007,16 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
       // Quick tap: a pass.
       if (passTarget(s, idx) >= 0) { inp.shoot = p.charge < 0; }
     }
-  } else if (weHaveIt && holder) {
+  } else if (weHaveIt && holder && idx === support) {
     [tx, ty] = supportSpot(s, p, holder);
     tx += p.aimErrX * 0.12;
     ty += p.aimErrY * 0.12;
+  } else if (weHaveIt) {
+    // Keep the shape while a team-mate goes forward. On the easy levels the
+    // spot wanders, so the team is not a perfect machine.
+    [tx, ty] = spreadOut(s, p, ...formationSpot(s, p));
+    tx += p.aimErrX * 1.2;
+    ty += p.aimErrY * 1.2;
   } else if (idx === chaser) {
     tx = b.x + b.vx * 0.12 + p.aimErrX * 0.35;
     ty = b.y + b.vy * 0.12 + p.aimErrY * 0.35;
@@ -992,8 +1037,9 @@ function aiInput(s: GameState, idx: number, dt: number): PlayerInput {
     tx = holder.x + (vx / vl) * 90;
     ty = holder.y + (vy / vl) * 90;
   } else {
-    [tx, ty] = homeSpot(s, p);
-    tx -= dir * 60;
+    [tx, ty] = spreadOut(s, p, ...formationSpot(s, p));
+    tx += p.aimErrX * 1.2;
+    ty += p.aimErrY * 1.2;
   }
 
   const dx = tx - p.x;

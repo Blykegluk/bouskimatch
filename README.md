@@ -77,6 +77,20 @@ aucun compte, aucun serveur à nous, aucune donnée gardée. Le téléphone qui 
 l'arbitre : il calcule tout le match et envoie l'image aux deux. Si un joueur se déconnecte,
 l'ordinateur reprend son personnage et le match continue.
 
+## Le placement des joueurs
+
+Les joueurs tenus par l'ordinateur ne courent plus tous vers le ballon. À chaque instant,
+un seul va le chercher, un seul se propose pour recevoir la passe, et les autres tiennent
+leur place : les attaquants devant, les défenseurs derrière, chacun sur son côté du terrain.
+Toute l'équipe monte et descend avec le ballon, mais à moitié seulement, ce qui garde deux
+lignes et de la largeur au lieu d'un paquet de joueurs autour du ballon. Un joueur qui vise
+la même place qu'un coéquipier se décale tout seul.
+
+En 4 contre 4, le nombre de joueurs agglutinés autour du ballon est passé de 4,9 à 3,4 sur
+huit, et la distance au coéquipier le plus proche de 165 à 219 pixels (`node tools/spread.ts 4`).
+Les niveaux ont été réglés à nouveau pour que l'échelle reste la même : facile se gagne
+toujours à tous les coups, normal se joue, champion fait mal.
+
 ## Commandes
 
 - Téléphone : joystick à gauche, bouton ballon pour tirer, bouton nuage pour le tacle, bouton éclair pour l'aptitude.
