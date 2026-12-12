@@ -3,6 +3,8 @@
 
 import { sfx, unlockAudio } from './audio';
 import { CHARACTERS, makeLineup } from './characters';
+import { chosenLoadout } from './collection';
+import { load as loadProgress } from './progress';
 import { GuestLink, HostLink, type NetError, type NetStatus, type StartMsg, normaliseCode, randomCode } from './net';
 import type { Difficulty, MatchMode, TeamLineup } from './sim';
 
@@ -201,7 +203,12 @@ export function openLobby(opts: LobbyOpts): () => void {
       const host = link as HostLink;
       if (!host || !host.ready) return;
       const { home, away } = lineups(opts.charId, guestChar, mode);
-      const start = { difficulty: opts.difficulty, theme: opts.theme, mode, seed: Math.floor(Math.random() * 1e9), home, away };
+      const start = {
+        difficulty: opts.difficulty, theme: opts.theme, mode,
+        seed: Math.floor(Math.random() * 1e9), home, away,
+        // Both ends play with the powers the host has chosen.
+        powers: chosenLoadout(loadProgress().balls),
+      };
       host.sendStart(start);
       close();
       opts.onPlay({ role: 'host', link: host, start });

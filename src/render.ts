@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Build, Character } from './characters';
 import type { BallSkin, Kit } from './collection';
 import { pitchById, type Pitch } from './pitches';
-import { BALL_R, F, type Player } from './sim';
+import { BALL_R, F, type IceWall, type Player } from './sim';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -606,7 +606,7 @@ export function previewPlayer(charId: string, x: number, y: number, team: 0 | 1 
     team, keeper: false, role: 'fwd', charId, speedMul: 1, powerMul: 1, lane: 0, press: 0, stuck: 0,
     // Looking at us, so the face shows in the menu.
     x, y, vx: 0, vy: 0, fx: 0, fy: 0.25,
-    charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, superSlide: false,
+    charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, magnetT: 0, superSlide: false,
     prevShoot: false, prevSlide: false, prevSpecial: false,
     think: 0, aimErrX: 0, aimErrY: 0,
   };
@@ -1032,4 +1032,27 @@ export function drawStadium(g: G, viewW: number, themeId?: string): void {
       g.fillStyle(0xffd23f, 1).fillTriangle(gx, tipY, gx + side * 16, tipY - up * 5, gx, tipY - up * 12);
     }
   }
+}
+
+/**
+ * The wall of ice standing in front of a goal: a thick frozen bar with a few
+ * shards inside, fading away as it melts.
+ */
+export function drawIceWall(g: G, w: IceWall, now: number): void {
+  const fade = Math.min(1, w.t / 0.6);
+  const half = w.h / 2;
+  const sway = Math.sin(now / 220) * 2;
+  g.fillStyle(0x6fd3ff, 0.34 * fade);
+  g.fillRoundedRect(w.x - 16, w.y - half - 6, 32, w.h + 12, 14);
+  g.fillStyle(0xd8f6ff, 0.78 * fade);
+  g.fillRoundedRect(w.x - 10, w.y - half, 20, w.h, 9);
+  // Shards of ice caught inside, each leaning the other way.
+  g.fillStyle(0xffffff, 0.75 * fade);
+  for (let i = 0; i < 5; i++) {
+    const y = w.y - half + 24 + (i * (w.h - 48)) / 4;
+    const lean = i % 2 === 0 ? 1 : -1;
+    g.fillTriangle(w.x - 5 * lean, y - 16, w.x + 7 * lean, y + sway, w.x - 5 * lean, y + 16);
+  }
+  g.lineStyle(3, 0xffffff, 0.85 * fade);
+  g.strokeRoundedRect(w.x - 10, w.y - half, 20, w.h, 9);
 }

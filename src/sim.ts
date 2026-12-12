@@ -52,12 +52,53 @@ const GIANT_MULT = 2.4;
 const SUPER_SLIDE_SPEED = 1000;
 const SUPER_SLIDE_TIME = 0.5;
 const CANNON_SPEED = 1500;
+const MAGNET_TIME = 2;
+const MAGNET_RANGE = 430;
+const MAGNET_PULL = 2600;
+const MAGNET_STEAL = 185;
+const WALL_TIME = 3;
+const WALL_HEIGHT = 300;
+const WALL_AHEAD = 150;
+const WALL_THICK = 14;
+const TORNADO_RANGE = 300;
+const TORNADO_SPIN = 440;
+const BANANA_SPEED = 1240;
+const BANANA_CURVE = 1750;
 const STUN_TIME = 0.7;
 const SUPER_STUN_TIME = 1.5;
 const PICKUP_EVERY = 16;
 const PICKUP_R = 20;
 
-export type AbilityKind = 'cannon' | 'tackle' | 'turbo' | 'keeper';
+/**
+ * The eight powers, in four pairs. Each pair fits one situation, and a child
+ * picks one of the two in the album (lot E of docs/PROGRESSION.md): the second
+ * is a different taste, never a stronger power.
+ */
+export type AbilityKind =
+  | 'cannon' | 'banana'    // shooting
+  | 'tackle' | 'tornado'   // taking the ball back
+  | 'keeper' | 'icewall'   // defending the goal
+  | 'turbo' | 'magnet';    // running without the ball
+
+export type AbilitySlot = 'shot' | 'tackle' | 'guard' | 'run';
+
+/** The power chosen for each of the four situations. */
+export interface Loadout {
+  shot: 'cannon' | 'banana';
+  tackle: 'tackle' | 'tornado';
+  guard: 'keeper' | 'icewall';
+  run: 'turbo' | 'magnet';
+}
+
+export const DEFAULT_LOADOUT: Loadout = { shot: 'cannon', tackle: 'tackle', guard: 'keeper', run: 'turbo' };
+
+/** The slot each power belongs to, so a saved choice can be checked. */
+export const ABILITY_SLOT: Record<AbilityKind, AbilitySlot> = {
+  cannon: 'shot', banana: 'shot',
+  tackle: 'tackle', tornado: 'tackle',
+  keeper: 'guard', icewall: 'guard',
+  turbo: 'run', magnet: 'run',
+};
 export type Difficulty = 'easy' | 'normal' | 'champion';
 /** solo: one child vs the computer. coop: two children, same team. versus: one against the other. */
 export type MatchMode = 'solo' | 'coop' | 'versus';
@@ -135,6 +176,8 @@ export interface Player {
   stunT: number;
   turboT: number;
   giantT: number;
+  /** Seconds left pulling the ball in. */
+  magnetT: number;
   superSlide: boolean;
   prevShoot: boolean;
   prevSlide: boolean;
@@ -158,6 +201,8 @@ export interface Ball {
   vy: number;
   owner: number;
   spin: number;
+  /** Sideways push while it flies: what makes a banana shot bend. */
+  curve: number;
   /** > 0 while the ball is a flaming cannonball. */
   power: number;
   /** Team of the last player to touch the ball, -1 at kickoff. */
@@ -173,6 +218,16 @@ export interface Pickup {
 
 export interface TeamState {
   meter: number;
+}
+
+/** A bar of ice standing in front of a goal, which the ball bounces off. */
+export interface IceWall {
+  team: 0 | 1;
+  x: number;
+  y: number;
+  h: number;
+  /** Seconds left before it melts. */
+  t: number;
 }
 
 export type SimEvent =
@@ -197,6 +252,9 @@ export interface GameState {
   score: [number, number];
   teams: [TeamState, TeamState];
   pickups: Pickup[];
+  walls: IceWall[];
+  /** The powers in use, the same for both teams so nobody has an advantage. */
+  loadout: Loadout;
   phase: Phase;
   phaseT: number;
   clock: number;
@@ -242,7 +300,7 @@ function makePlayer(team: 0 | 1, role: 'fwd' | 'def' | 'gk', char: CharStats, la
   return {
     team, keeper: role === 'gk', role, charId: char.id, speedMul: char.speed, powerMul: char.power,
     x: 0, y: 0, vx: 0, vy: 0, fx: team === 0 ? 1 : -1, fy: 0,
-    charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, superSlide: false,
+    charge: -1, slideT: 0, slideCd: 0, kickCd: 0, stunT: 0, turboT: 0, giantT: 0, magnetT: 0, superSlide: false,
     prevShoot: false, prevSlide: false, prevSpecial: false,
     lane, press: 0, stuck: 0, think: 0, aimErrX: 0, aimErrY: 0,
   };
@@ -274,15 +332,18 @@ function buildTeam(team: 0 | 1, lineup: TeamLineup, n: number): Player[] {
 
 export function createState(
   difficulty: Difficulty, home: TeamLineup, away: TeamLineup, seed = 12345, mode: MatchMode = 'solo',
+  loadout: Loadout = DEFAULT_LOADOUT,
 ): GameState {
   const n = Math.max(1, Math.min(4, home.out.length || 2));
   const seats = seatsFor(mode, n);
   const s: GameState = {
     players: [...buildTeam(0, home, n), ...buildTeam(1, away, n)],
-    ball: { x: F.w / 2, y: F.h / 2, vx: 0, vy: 0, owner: -1, spin: 0, power: 0, lastTouch: -1 },
+    ball: { x: F.w / 2, y: F.h / 2, vx: 0, vy: 0, owner: -1, spin: 0, curve: 0, power: 0, lastTouch: -1 },
     score: [0, 0],
     teams: [{ meter: 0 }, { meter: 0 }],
     pickups: [],
+    walls: [],
+    loadout,
     phase: 'kickoff',
     phaseT: KICKOFF_PAUSE,
     clock: MATCH_TIME,
@@ -312,7 +373,7 @@ function kickoff(s: GameState, withBall: 0 | 1): void {
   const midY = (F.top + F.bottom) / 2;
   for (const p of s.players) {
     p.vx = 0; p.vy = 0; p.charge = -1; p.slideT = 0; p.slideCd = 0; p.kickCd = 0;
-    p.stunT = 0; p.turboT = 0; p.giantT = 0; p.superSlide = false; p.think = 0;
+    p.stunT = 0; p.turboT = 0; p.giantT = 0; p.magnetT = 0; p.superSlide = false; p.think = 0;
     p.fx = attackDir(p.team); p.fy = 0;
     const dir = attackDir(p.team);
     if (p.keeper) {
@@ -327,7 +388,7 @@ function kickoff(s: GameState, withBall: 0 | 1): void {
     }
   }
   const starter = s.players.findIndex((p) => p.team === withBall && p.role === 'fwd');
-  s.ball = { x: F.w / 2, y: midY, vx: 0, vy: 0, owner: starter, spin: 0, power: 0, lastTouch: withBall };
+  s.ball = { x: F.w / 2, y: midY, vx: 0, vy: 0, owner: starter, spin: 0, curve: 0, power: 0, lastTouch: withBall };
   s.phase = 'kickoff';
   s.phaseT = KICKOFF_PAUSE;
   s.controlled = s.seats.map((seat) => seat.idx);
@@ -352,19 +413,24 @@ export function playerRadius(p: Player): number {
   return p.giantT > 0 ? PLAYER_R * GIANT_MULT : PLAYER_R;
 }
 
-/** Which ability the super button will trigger for this player, right now. */
-export function abilityFor(s: GameState, idx: number): AbilityKind {
+/** Which of the four situations the player is in right now. */
+export function abilitySlot(s: GameState, idx: number): AbilitySlot {
   const p = s.players[idx];
   const b = s.ball;
-  if (b.owner === idx) return 'cannon';
+  if (b.owner === idx) return 'shot';
   const holder = b.owner >= 0 ? s.players[b.owner] : null;
   if (holder !== null && holder.team !== p.team) {
     const d = Math.hypot(holder.x - p.x, holder.y - p.y);
     if (d < 260) return 'tackle';
     const ownGoalX = p.team === 0 ? F.left : F.right;
-    if (Math.abs(holder.x - ownGoalX) < 420) return 'keeper';
+    if (Math.abs(holder.x - ownGoalX) < 420) return 'guard';
   }
-  return 'turbo';
+  return 'run';
+}
+
+/** Which ability the super button will trigger for this player, right now. */
+export function abilityFor(s: GameState, idx: number): AbilityKind {
+  return s.loadout[abilitySlot(s, idx)];
 }
 
 function aimAssist(p: Player, strength = 1): [number, number] {
@@ -394,6 +460,7 @@ function kick(s: GameState, idx: number, dirX: number, dirY: number, speed: numb
   const r = playerRadius(p);
   b.owner = -1;
   b.lastTouch = p.team;
+  b.curve = 0;
   b.x = p.x + dirX * (r + BALL_R + 2);
   b.y = p.y + dirY * (r + BALL_R + 2);
   b.vx = dirX * speed + p.vx * 0.25;
@@ -479,15 +546,60 @@ function useAbility(s: GameState, idx: number): void {
       kick(s, idx, dx, dy, CANNON_SPEED * p.powerMul, 1);
       break;
     }
+    case 'banana': {
+      // Softer than the cannon, but it bends away from the keeper and back
+      // in, which beats a keeper who follows the ball.
+      const [dx, dy] = aimAssist(p, assistFor(s, p));
+      const gk = s.players.find((q) => q.team !== p.team && q.keeper);
+      const midY = (F.goalTop + F.goalBottom) / 2;
+      // Bend towards the side the keeper has left open.
+      const away = gk && gk.y > midY ? -1 : 1;
+      kick(s, idx, dx, dy, BANANA_SPEED * p.powerMul, 0.5);
+      s.ball.curve = BANANA_CURVE * away * (p.team === 0 ? 1 : -1);
+      break;
+    }
     case 'tackle':
       startSlide(s, idx, true);
       break;
+    case 'tornado': {
+      // Everyone close enough spins on the spot, and whoever had the ball
+      // lets go of it.
+      for (const q of s.players) {
+        if (q.team === p.team || q.keeper) continue;
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d > TORNADO_RANGE) continue;
+        const i = s.players.indexOf(q);
+        if (s.ball.owner === i) { s.ball.owner = -1; s.ball.curve = 0; }
+        // Thrown sideways, as if the whirl had caught them.
+        stun(s, q, (-dy / (d || 1)) * TORNADO_SPIN, (dx / (d || 1)) * TORNADO_SPIN);
+      }
+      break;
+    }
     case 'turbo':
       p.turboT = TURBO_TIME;
+      break;
+    case 'magnet':
+      p.magnetT = MAGNET_TIME;
       break;
     case 'keeper': {
       const gk = s.players.find((q) => q.team === p.team && q.keeper);
       if (gk) gk.giantT = GIANT_TIME;
+      break;
+    }
+    case 'icewall': {
+      // One wall per team: a second one replaces the first.
+      const ownGoalX = p.team === 0 ? F.left : F.right;
+      const dir = attackDir(p.team);
+      s.walls = s.walls.filter((w) => w.team !== p.team);
+      s.walls.push({
+        team: p.team,
+        x: ownGoalX + dir * WALL_AHEAD,
+        y: (F.top + F.bottom) / 2,
+        h: WALL_HEIGHT,
+        t: WALL_TIME,
+      });
       break;
     }
   }
@@ -503,6 +615,7 @@ function updateField(s: GameState, idx: number, inp: PlayerInput, dt: number): v
   p.kickCd = Math.max(0, p.kickCd - dt);
   p.turboT = Math.max(0, p.turboT - dt);
   p.giantT = Math.max(0, p.giantT - dt);
+  p.magnetT = Math.max(0, p.magnetT - dt);
 
   if (p.stunT > 0) {
     p.stunT -= dt;
@@ -1085,6 +1198,49 @@ function pickControlled(s: GameState): void {
   });
 }
 
+/** Pulls a loose ball towards anyone holding a magnet. */
+function magnets(s: GameState, dt: number): void {
+  const b = s.ball;
+  for (let i = 0; i < s.players.length; i++) {
+    const p = s.players[i];
+    if (p.magnetT <= 0 || p.stunT > 0) continue;
+    const dx = p.x - b.x;
+    const dy = p.y - b.y;
+    const d = Math.hypot(dx, dy);
+    if (d > MAGNET_RANGE || d < 1) continue;
+    // Close enough, it even plucks the ball off an opponent.
+    if (b.owner >= 0) {
+      if (s.players[b.owner].team === p.team || d > MAGNET_STEAL) continue;
+      b.owner = -1;
+      b.curve = 0;
+    }
+    // Stronger the nearer it is, so the last stretch is quick.
+    const pull = MAGNET_PULL * (1 - (d / MAGNET_RANGE) * 0.5) * dt;
+    b.vx += (dx / d) * pull;
+    b.vy += (dy / d) * pull;
+  }
+}
+
+/** Melts the ice walls, and bounces the ball off those still standing. */
+function iceWalls(s: GameState, dt: number): void {
+  const b = s.ball;
+  for (const w of s.walls) w.t -= dt;
+  s.walls = s.walls.filter((w) => w.t > 0);
+  if (b.owner >= 0) return;
+  for (const w of s.walls) {
+    if (Math.abs(b.y - w.y) > w.h / 2 + BALL_R) continue;
+    const gap = b.x - w.x;
+    if (Math.abs(gap) > WALL_THICK / 2 + BALL_R) continue;
+    const side = gap >= 0 ? 1 : -1;
+    b.x = w.x + side * (WALL_THICK / 2 + BALL_R);
+    if (b.vx * side < 0) {
+      b.vx = -b.vx * WALL_BOUNCE;
+      b.curve = 0;
+      s.events.push({ type: 'bounce', x: b.x, y: b.y });
+    }
+  }
+}
+
 function updatePickups(s: GameState): void {
   if (s.phase !== 'play') return;
   const none = !s.pickups.some((p) => p.alive);
@@ -1170,6 +1326,18 @@ export function step(s: GameState, inputs: PlayerInput[], dt: number): void {
       if (s.phase === 'play' && Math.hypot(p.vx, p.vy) > 60) addMeter(s, p.team, 0.02 * dt);
     }
   }
+  if (b.owner < 0 && b.curve !== 0) {
+    // A banana shot: pushed sideways to where it is going, fading as it slows.
+    const sp = Math.hypot(b.vx, b.vy) || 1;
+    const nx = b.vx / sp;
+    const ny = b.vy / sp;
+    b.vx += -ny * b.curve * dt;
+    b.vy += nx * b.curve * dt;
+    b.curve *= Math.exp(-1.2 * dt);
+    if (Math.abs(b.curve) < 60 || sp < 220) b.curve = 0;
+  }
+  magnets(s, dt);
+  iceWalls(s, dt);
   if (b.owner < 0) {
     const sp = Math.hypot(b.vx, b.vy);
     if (sp > BALL_MAX) { b.vx *= BALL_MAX / sp; b.vy *= BALL_MAX / sp; }

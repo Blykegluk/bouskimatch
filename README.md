@@ -102,12 +102,21 @@ toujours à tous les coups, normal se joue, champion fait mal.
 Une jauge se remplit en jouant, et des bonus dorés apparaissent sur le terrain. Quand elle est pleine,
 le bouton éclair déclenche l'aptitude qui convient à la situation :
 
-| Situation | Aptitude |
-|---|---|
-| Tu as le ballon | 💣 Boulet de canon : tir enflammé qui renverse tout sur son passage |
-| Un adversaire avec le ballon est tout près | 🥾 Super tacle : longue glissade qui l'envoie valser |
-| L'adversaire attaque ton but | 🧤 Gardien géant : ton gardien grossit et bouche la cage |
-| Sinon | ⚡ Turbo : sprint de 3 secondes |
+| Situation | Au départ | À gagner, au choix |
+|---|---|---|
+| Tu as le ballon | 💣 Boulet de canon : tir enflammé qui renverse tout sur son passage | 🍌 Tir banane : moins fort, mais il tourne et contourne le gardien |
+| Un adversaire avec le ballon est tout près | 🥾 Super tacle : longue glissade qui l'envoie valser | 🌀 Tornade : tous les adversaires autour tournent sur eux-mêmes et lâchent le ballon |
+| L'adversaire attaque ton but | 🧤 Gardien géant : ton gardien grossit et bouche la cage | 🧊 Mur de glace : une barre de glace devant ton but pendant 3 secondes |
+| Sinon | ⚡ Turbo : sprint de 3 secondes | 🧲 Aimant : le ballon vient à toi pendant 2 secondes |
+
+Les quatre pouvoirs de droite se gagnent avec les ballons d'or (aimant 150, tornade 350, mur de glace 620,
+tir banane 950) et **remplacent** celui de gauche, dans l'onglet « ⚡ Pouvoirs » de l'album : une case en
+haut, une case en bas, on touche celle qu'on veut. Le bouton reste unique et choisit tout seul selon la
+situation — c'est ce qui rend le jeu jouable à 6 ans. Aucun des quatre n'est plus fort que celui qu'il
+remplace : c'est un goût, pas un avantage (vérifié avec `node tools/balance.ts 40 2 tornado`, et
+`node tools/powers.ts` contrôle que chacun fait bien ce qu'il promet).
+
+À deux, les deux téléphones jouent avec les pouvoirs choisis par celui qui a créé la partie.
 
 ## Développement
 

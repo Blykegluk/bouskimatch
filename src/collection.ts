@@ -12,6 +12,7 @@ export type KitStyle =
   | 'sash' | 'bolt' | 'spots' | 'rainbow' | 'hearts' | 'checks' | 'gold';
 
 import { CHARACTERS } from './characters';
+import { ABILITY_SLOT, DEFAULT_LOADOUT, type AbilityKind, type AbilitySlot, type Loadout } from './sim';
 
 export type BallStyle =
   | 'classic' | 'melon' | 'beach' | 'fire' | 'egg' | 'bowling' | 'star' | 'disco' | 'ice';
@@ -47,7 +48,35 @@ export interface CharItem {
   at: number;
 }
 
-export type Item = Kit | BallSkin | CharItem;
+/**
+ * One of the eight powers. The four starting ones are there from the first
+ * match; the four earned ones replace one of them, and are no stronger —
+ * they just play differently (docs/PROGRESSION.md §4).
+ */
+export interface PowerItem {
+  kind: 'power';
+  id: AbilityKind;
+  name: string;
+  slot: AbilitySlot;
+  at: number;
+}
+
+export type Item = Kit | BallSkin | CharItem | PowerItem;
+
+const power = (id: AbilityKind, name: string, at: number): PowerItem =>
+  ({ kind: 'power', id, name, slot: ABILITY_SLOT[id], at });
+
+/** Four pairs: the starting power first, then the one that replaces it. */
+export const POWERS: PowerItem[] = [
+  power('cannon', 'Boulet de canon', 0),
+  power('banana', 'Tir banane', 950),
+  power('tackle', 'Super tacle', 0),
+  power('tornado', 'Tornade', 350),
+  power('keeper', 'Gardien géant', 0),
+  power('icewall', 'Mur de glace', 620),
+  power('turbo', 'Turbo', 0),
+  power('magnet', 'Aimant', 150),
+];
 
 const kit = (id: string, name: string, style: KitStyle, ink: number, ink2: number, at: number): Kit =>
   ({ kind: 'kit', id, name, style, ink, ink2, at });
@@ -87,7 +116,7 @@ export const CHARS: CharItem[] = CHARACTERS.map((c) => ({
   kind: 'char', id: c.id, name: c.name, at: c.at ?? 0,
 }));
 
-export const ITEMS: Item[] = [...KITS, ...BALLS, ...CHARS];
+export const ITEMS: Item[] = [...KITS, ...BALLS, ...CHARS, ...POWERS];
 
 /** Everything that can be earned, in the order it arrives. */
 export const UNLOCKS: Item[] = ITEMS.filter((i) => i.at > 0).sort((a, b) => a.at - b.at);
@@ -132,6 +161,8 @@ export function newlyUnlocked(before: number, after: number): Item[] {
 const KIT_KEY = 'bm-kit';
 const BALL_KEY = 'bm-ball';
 const CHAR_KEY = 'bm-char';
+/** One key per slot: 'bm-power-shot', 'bm-power-run'… */
+const POWER_KEY = 'bm-power-';
 
 function read(key: string): string {
   try {
@@ -170,12 +201,38 @@ export function chosenChar(balls: number): CharItem {
   return owned(c, balls) ? c : CHARS[0];
 }
 
+export function powerById(id: string): PowerItem | undefined {
+  return POWERS.find((q) => q.id === id);
+}
+
+/**
+ * The four powers in use. A slot whose choice is not earned (another device,
+ * a cleared collection) falls back to the starting power.
+ */
+export function chosenLoadout(balls: number): Loadout {
+  const out: Loadout = { ...DEFAULT_LOADOUT };
+  for (const slot of Object.keys(out) as AbilitySlot[]) {
+    const p = powerById(read(POWER_KEY + slot));
+    if (p && p.slot === slot && owned(p, balls)) {
+      (out as Record<AbilitySlot, AbilityKind>)[slot] = p.id;
+    }
+  }
+  return out;
+}
+
 export function equip(item: Item): void {
+  if (item.kind === 'power') { write(POWER_KEY + item.slot, item.id); return; }
   write(item.kind === 'kit' ? KIT_KEY : item.kind === 'ball' ? BALL_KEY : CHAR_KEY, item.id);
 }
 
 export function equippedId(kind: Item['kind'], balls: number): string {
   if (kind === 'kit') return equippedKit(balls).id;
   if (kind === 'ball') return equippedBall(balls).id;
-  return chosenChar(balls).id;
+  if (kind === 'char') return chosenChar(balls).id;
+  return '';
+}
+
+/** True when this power is the one chosen for its situation. */
+export function powerChosen(item: PowerItem, balls: number): boolean {
+  return chosenLoadout(balls)[item.slot] === item.id;
 }

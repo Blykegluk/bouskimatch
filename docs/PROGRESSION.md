@@ -154,7 +154,7 @@ même échelle qu'avant (facile 4,8 - 0,3 · normal 2,65 - 1,15 · champion 2,1 
 | B ✅ | L’album + 12 tenues + 8 ballons | Un écran de collection qui se remplit |
 | C ⏳ | Rendu des personnages et du terrain (§6) | Le jeu ne ressemble plus à un prototype |
 | D ✅ | 6 nouveaux personnages | 12 personnages au total |
-| E | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |
+| E ✅ | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |
 | F | Défis, célébrations, stades, trophées | De quoi revenir longtemps |
 | G | Code de sauvegarde pour changer d’appareil | La collection suit l’enfant |
 
@@ -184,6 +184,32 @@ Des joueurs mieux placés jouent mieux : les niveaux ont été réglés à nouve
 l'échelle d'avant (`node tools/balance.ts 24 <taille>`, victoires du bot « enfant ») —
 1v1 : 75 / 29 / 25 %, 2v2 : 100 / 54 / 46 %, 4v4 : 96 / 63 / 8 %. Sur les niveaux faciles
 le placement se relâche volontairement, pour que l'équipe ne soit pas une machine.
+
+### Lot E — 12/12
+
+Les quatre pouvoirs promis au §4 sont là, chacun à la place d'un pouvoir de
+départ : 🧲 l'aimant (150 ⚽) à la place du turbo, 🌀 la tornade (350) à la place
+du super tacle, 🧊 le mur de glace (620) à la place du gardien géant, 🍌 le tir
+banane (950) à la place du boulet de canon.
+
+Le choix se fait dans un quatrième onglet de l'album, « ⚡ Pouvoirs » : quatre
+colonnes, une par situation, le pouvoir de départ en haut et celui qui le
+remplace en bas, avec son icône. Plutôt qu'un écran de plus avant chaque match
+— quatre questions à chaque partie pour un enfant de 6 ans — le choix est
+retenu et s'applique à tous les matchs suivants. Le bouton reste unique et
+continue de choisir selon la situation.
+
+Chiffres (`node tools/balance.ts 40 2 <pouvoir>`, victoires du bot « enfant »,
+facile / normal / champion) : départ 98 / 48 / 38 %, aimant et mur de glace
+identiques (l'ordinateur s'en sert trop rarement pour que cela se voie), tir
+banane 98 / 65 / 35 %, tornade 93 / 55 / 23 %. Aucun pouvoir ne change l'échelle
+des niveaux. `node tools/powers.ts` vérifie les quatre effets : la banane plie
+de 112 px sur 440, l'aimant ramène le ballon de 300 à 139 px, la tornade sonne
+l'adversaire 0,63 s et libère le ballon, le mur renvoie le ballon à 610 px/s.
+
+En ligne, la combinaison de l'hôte voyage dans le message de départ et les deux
+appareils jouent avec, comme prévu au §8. Les deux équipes utilisent la même
+combinaison : personne n'a un pouvoir que l'autre n'a pas.
 
 ## 8. Côté technique (pour mémoire)
 

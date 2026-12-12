@@ -4,31 +4,46 @@ import { goalRoar, holdMusic, musicOn, setMusicOn, startMusic, stopMusic } from 
 import { CHARACTERS, characterById, makeLineup } from './characters';
 import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net';
 import { ballsToNext, finishMatch, levelRatio, load as loadProgress, MAX_LEVEL, type MatchTally } from './progress';
-import { equippedBall, equippedKit, newlyUnlocked, type BallSkin, type Kit } from './collection';
+import {
+  chosenLoadout, equippedBall, equippedKit, newlyUnlocked, type BallSkin, type Item, type Kit,
+} from './collection';
 import {
   CHARGE_MAX, DIFFS, F, MATCH_TIME, NO_INPUT, PLAYER_R, STEP,
   abilityFor, createState, firstOutfield, playerRadius, step,
   type AbilityKind, type Difficulty, type GameState, type Player, type PlayerInput, type SimEvent, type TeamLineup,
 } from './sim';
 import {
-  drawBall, drawBallTrail, drawCharacter, drawNetBulge, drawPickup, drawSlideMark, drawStadium,
+  drawBall, drawBallTrail, drawCharacter, drawIceWall, drawNetBulge, drawPickup, drawSlideMark, drawStadium,
   newAnim, stepAnim, type Anim,
 } from './render';
 import { FONT, bigButton, destroyLayer, setButtonLabel, showLayer } from './ui';
 
 const JOY_R = 72;
 
+/** How the end screen announces each kind of unlock. */
+const LABEL: Record<Item['kind'], string> = {
+  kit: 'Nouveau maillot', ball: 'Nouveau ballon', char: 'Nouveau perso', power: 'Nouveau pouvoir',
+};
+
 const ABILITY_ICON: Record<AbilityKind, string> = {
   cannon: '💣',
+  banana: '🍌',
   tackle: '🥾',
+  tornado: '🌀',
   turbo: '⚡',
+  magnet: '🧲',
   keeper: '🧤',
+  icewall: '🧊',
 };
 const ABILITY_NAME: Record<AbilityKind, string> = {
   cannon: 'Boulet de canon !',
+  banana: 'Tir banane !',
   tackle: 'Super tacle !',
+  tornado: 'Tornade !',
   turbo: 'Turbo !',
+  magnet: 'Aimant !',
   keeper: 'Gardien géant !',
+  icewall: 'Mur de glace !',
 };
 
 type TouchRole = 'joy' | 'shoot' | 'slide' | 'special';
@@ -124,10 +139,14 @@ export class MatchScene extends Phaser.Scene {
   }
 
   create(): void {
+    // What the player wears, plays with and has chosen as powers.
+    const owned = loadProgress().balls;
+    this.myKit = equippedKit(owned);
+    this.myBall = equippedBall(owned);
     if (this.start) {
       // Both ends build exactly the same match from what the host decided.
       const st = this.start;
-      this.state = createState(st.difficulty, st.home, st.away, st.seed, st.mode);
+      this.state = createState(st.difficulty, st.home, st.away, st.seed, st.mode, st.powers);
       this.difficulty = st.difficulty;
     } else {
       // Line-ups: the chosen character leads your team, the rest are shared out.
@@ -135,7 +154,8 @@ export class MatchScene extends Phaser.Scene {
       const used = new Set<string>();
       const home: TeamLineup = makeLineup([mine], this.teamSize, used);
       const away: TeamLineup = makeLineup([], this.teamSize, used);
-      this.state = createState(this.difficulty, home, away, Math.floor(Math.random() * 1e9));
+      this.state = createState(this.difficulty, home, away, Math.floor(Math.random() * 1e9),
+        'solo', chosenLoadout(owned));
     }
     this.bindLink();
     this.acc = 0;
@@ -152,10 +172,6 @@ export class MatchScene extends Phaser.Scene {
     this.pitchW = 0;
     this.layoutW = 0;
     this.lastScore = '';
-    // What the player wears and plays with, read once per match.
-    const owned = loadProgress().balls;
-    this.myKit = equippedKit(owned);
-    this.myBall = equippedBall(owned);
     this.world.add(this.pitch);
     this.fx = [];
     this.marks = [];
@@ -675,7 +691,9 @@ export class MatchScene extends Phaser.Scene {
       p.fx = np.fx; p.fy = np.fy;
       p.charge = np.charge; p.slideT = np.slideT; p.stunT = np.stunT;
       p.turboT = np.turboT; p.giantT = np.giantT; p.superSlide = np.superSlide;
+      p.magnetT = np.magnetT;
     });
+    s.walls = b.walls.map((w) => ({ ...w }));
     if (s.phase === 'over' && !this.endLayer.visible) this.showEnd();
   }
 
@@ -779,18 +797,23 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private onAbility(kind: AbilityKind, team: 0 | 1, x: number, y: number): void {
-    if (kind === 'cannon') {
+    if (kind === 'cannon' || kind === 'banana') {
       sfx.cannon();
       this.cameras.main.flash(140, 255, 220, 140, false);
     }
-    else if (kind === 'turbo') sfx.turbo();
-    else if (kind === 'keeper') sfx.giant();
+    else if (kind === 'turbo' || kind === 'magnet') sfx.turbo();
+    else if (kind === 'keeper' || kind === 'icewall') sfx.giant();
     else sfx.slide();
     this.flames.explode(26, x, y);
     const colors: Record<AbilityKind, number> = {
-      cannon: 0xff9f1c, tackle: 0x58d6ff, turbo: 0xffe14d, keeper: 0xb05cff,
+      cannon: 0xff9f1c, banana: 0xffe14d,
+      tackle: 0x58d6ff, tornado: 0xbfefff,
+      turbo: 0xffe14d, magnet: 0xff5c8a,
+      keeper: 0xb05cff, icewall: 0x8fe6ff,
     };
-    this.fx.push({ x, y, age: 0, life: 0.5, kind: 'ring', color: colors[kind], size: 180 });
+    // The tornado reaches further, so its ring is drawn wider.
+    const size = kind === 'tornado' ? 300 : kind === 'magnet' ? 240 : 180;
+    this.fx.push({ x, y, age: 0, life: 0.5, kind: 'ring', color: colors[kind], size });
     if (team === this.myTeam) {
       this.cameras.main.shake(200, 0.006);
       this.abilityText.setText(ABILITY_NAME[kind]).setVisible(true).setAlpha(1).setScale(0.6);
@@ -925,7 +948,7 @@ export class MatchScene extends Phaser.Scene {
     // --- new outfits or balls, shown once the bar has settled.
     const gainTexts = gained.map((item, i) => {
       const t = this.add.text(w / 2, hintY + 38 + i * 36,
-        `🎁 Nouveau ${item.kind === 'kit' ? 'maillot' : item.kind === 'ball' ? 'ballon' : 'perso'} : ${item.name} !`, {
+        `🎁 ${LABEL[item.kind]} : ${item.name} !`, {
           fontFamily: FONT, fontSize: '26px', fontStyle: 'bold', color: '#ffe14d',
           stroke: '#0b3d1a', strokeThickness: 6,
         }).setOrigin(0.5).setAlpha(0).setScale(0.7);
@@ -1033,6 +1056,19 @@ export class MatchScene extends Phaser.Scene {
       if (!pk.alive) continue;
       drawPickup(g, pk.x, pk.y, this.time.now);
     }
+
+    // A magnet shows as rings closing in on its owner.
+    for (const p of s.players) {
+      if (p.magnetT <= 0) continue;
+      const k = (this.time.now / 260) % 1;
+      for (let r = 0; r < 3; r++) {
+        const t = (k + r / 3) % 1;
+        g.lineStyle(4, 0xff5c8a, 0.5 * (1 - t));
+        g.strokeCircle(p.x, p.y, 20 + 150 * (1 - t));
+      }
+    }
+
+    for (const w of s.walls) drawIceWall(g, w, this.time.now);
 
     // Draw from the back of the pitch forward, so nobody is hidden oddly.
     [...s.players.keys()].sort((i, j) => s.players[i].y - s.players[j].y)

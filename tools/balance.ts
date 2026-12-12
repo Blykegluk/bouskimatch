@@ -8,9 +8,16 @@
 //    shoots at the goal, which stands in for a child.
 
 import {
-  CHARGE_MAX, F, MATCH_TIME, NO_INPUT, STEP, createState, step,
-  type Difficulty, type GameState, type PlayerInput, type TeamLineup,
+  ABILITY_SLOT, CHARGE_MAX, DEFAULT_LOADOUT, F, MATCH_TIME, NO_INPUT, STEP, createState, step,
+  type AbilityKind, type Difficulty, type GameState, type Loadout, type PlayerInput, type TeamLineup,
 } from '../src/sim.ts';
+
+// Optional: the powers to play with, e.g. `node tools/balance.ts 24 2 magnet tornado`.
+const LOADOUT: Loadout = { ...DEFAULT_LOADOUT };
+for (const name of process.argv.slice(4)) {
+  const slot = ABILITY_SLOT[name as AbilityKind];
+  if (slot) (LOADOUT as Record<string, string>)[slot] = name;
+}
 
 const CH = { id: 'tigrou', speed: 1, power: 1 };
 const lineup = (n: number): TeamLineup => ({ out: Array.from({ length: n }, () => CH), gk: CH });
@@ -18,7 +25,7 @@ const SIZE = Number(process.argv[3] ?? 2);
 const LINEUP: TeamLineup = lineup(SIZE);
 
 function freshAll(difficulty: Difficulty, seed: number): GameState {
-  const s = createState(difficulty, LINEUP, LINEUP, seed);
+  const s = createState(difficulty, LINEUP, LINEUP, seed, 'solo', LOADOUT);
   // Nobody is human: every player uses the game's own AI.
   s.seats = [];
   s.controlled = [];
@@ -63,7 +70,7 @@ function playAll(difficulty: Difficulty, seed: number): [number, number] {
 }
 
 function playChild(difficulty: Difficulty, seed: number): [number, number] {
-  const s = createState(difficulty, LINEUP, LINEUP, seed);
+  const s = createState(difficulty, LINEUP, LINEUP, seed, 'solo', LOADOUT);
   const held = { t: 0 };
   for (let i = 0; i < MATCH_TIME * 60 + 600 && s.phase !== 'over'; i++) {
     s.events = [];

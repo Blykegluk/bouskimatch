@@ -3,7 +3,9 @@
 // draws what the host sends back. No account, no server of ours, no data kept.
 
 import Peer, { type DataConnection } from 'peerjs';
-import type { Difficulty, GameState, MatchMode, PlayerInput, SimEvent, TeamLineup } from './sim';
+import type {
+  Difficulty, GameState, IceWall, Loadout, MatchMode, PlayerInput, SimEvent, TeamLineup,
+} from './sim';
 import { NO_INPUT } from './sim';
 
 /** No I, O, 0 or 1: they are read wrong out loud. */
@@ -48,6 +50,8 @@ export interface StartMsg {
   seed: number;
   home: TeamLineup;
   away: TeamLineup;
+  /** The host's powers: both ends play the same match, so both use them. */
+  powers?: Loadout;
 }
 
 type Msg =
@@ -75,13 +79,16 @@ export function encodeSnapshot(s: GameState): number[] {
   const alive = s.pickups.filter((p) => p.alive);
   d.push(alive.length);
   for (const p of alive) d.push(r1(p.x), r1(p.y));
+  d.push(s.players.length);
   for (const p of s.players) {
     d.push(
       r1(p.x), r1(p.y), r1(p.fx * 100), r1(p.fy * 100),
       r1(p.charge * 100), r1(p.slideT * 100), r1(p.stunT * 100),
-      r1(p.turboT * 100), r1(p.giantT * 100), p.superSlide ? 1 : 0,
+      r1(p.turboT * 100), r1(p.giantT * 100), r1(p.magnetT * 100), p.superSlide ? 1 : 0,
     );
   }
+  d.push(s.walls.length);
+  for (const w of s.walls) d.push(w.team, r1(w.x), r1(w.y), r1(w.h), r1(w.t * 100));
   return d;
 }
 
@@ -96,8 +103,10 @@ export interface Snapshot {
   pickups: { x: number; y: number }[];
   players: {
     x: number; y: number; fx: number; fy: number;
-    charge: number; slideT: number; stunT: number; turboT: number; giantT: number; superSlide: boolean;
+    charge: number; slideT: number; stunT: number; turboT: number; giantT: number;
+    magnetT: number; superSlide: boolean;
   }[];
+  walls: IceWall[];
 }
 
 export function decodeSnapshot(d: number[]): Snapshot {
@@ -113,17 +122,24 @@ export function decodeSnapshot(d: number[]): Snapshot {
     controlled: [],
     pickups: [],
     players: [],
+    walls: [],
   };
   const nc = next();
   for (let k = 0; k < nc; k++) snap.controlled.push(next());
   const np = next();
   for (let k = 0; k < np; k++) snap.pickups.push({ x: next(), y: next() });
-  while (i < d.length) {
+  const npl = next();
+  for (let k = 0; k < npl; k++) {
     snap.players.push({
       x: next(), y: next(), fx: next() / 100, fy: next() / 100,
       charge: next() / 100, slideT: next() / 100, stunT: next() / 100,
-      turboT: next() / 100, giantT: next() / 100, superSlide: next() === 1,
+      turboT: next() / 100, giantT: next() / 100, magnetT: next() / 100,
+      superSlide: next() === 1,
     });
+  }
+  const nw = next() ?? 0;
+  for (let k = 0; k < nw; k++) {
+    snap.walls.push({ team: (next() === 1 ? 1 : 0), x: next(), y: next(), h: next(), t: next() / 100 });
   }
   return snap;
 }
