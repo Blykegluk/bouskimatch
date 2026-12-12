@@ -5,8 +5,8 @@
 import Peer, { type DataConnection } from 'peerjs';
 import type {
   Difficulty, GameState, IceWall, Loadout, MatchMode, PlayerInput, SimEvent, TeamLineup,
-} from './sim';
-import { NO_INPUT } from './sim';
+} from './sim.ts';
+import { NO_INPUT } from './sim.ts';
 
 /** No I, O, 0 or 1: they are read wrong out loud. */
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';

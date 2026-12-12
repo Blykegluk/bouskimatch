@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
-import type { Build, Character } from './characters';
-import type { BallSkin, Kit } from './collection';
-import { pitchById, type Pitch } from './pitches';
-import { BALL_R, F, type IceWall, type Player } from './sim';
+import type { Build, Character } from './characters.ts';
+import type { BallSkin, Kit } from './collection.ts';
+import { pitchById, type Pitch } from './pitches.ts';
+import { BALL_R, F, type IceWall, type Player } from './sim.ts';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -242,7 +242,7 @@ function star(g: G, x: number, y: number, rad: number): void {
   g.fillPoints(pts, true);
 }
 
-function heart(g: G, x: number, y: number, rad: number): void {
+export function heart(g: G, x: number, y: number, rad: number): void {
   g.fillCircle(x - rad * 0.42, y - rad * 0.28, rad * 0.5);
   g.fillCircle(x + rad * 0.42, y - rad * 0.28, rad * 0.5);
   g.fillTriangle(x - rad * 0.86, y - rad * 0.06, x + rad * 0.86, y - rad * 0.06, x, y + rad * 0.86);
@@ -864,6 +864,65 @@ function drawStand(g: G, t: Pitch, sx: number, depth: number, side: number, rand
       }
       return;
     }
+    case 'night': {
+      // A dark terrace, a few lit windows, and two floodlight towers.
+      for (let i = 0; i < 70; i++) {
+        const cx = sx + 6 + rand() * Math.max(10, depth - 10);
+        const cy = y0 + 6 + rand() * (h - 10);
+        g.fillStyle(rand() < 0.5 ? 0xffe14d : 0xfff2b0, 0.25 + rand() * 0.5)
+          .fillRect(cx, cy, 5, 4);
+      }
+      for (const ty of [top + 40, bottom - 60]) {
+        const tx = side < 0 ? sx + depth - 70 : sx + 70;
+        g.fillStyle(0x3a4256, 1).fillRect(tx - 5, ty, 10, 120);
+        g.fillStyle(0x6b7690, 1).fillRect(tx - 34, ty - 26, 68, 28);
+        for (let i = 0; i < 6; i++) {
+          g.fillStyle(0xfff6c9, 0.95).fillCircle(tx - 26 + (i % 3) * 26, ty - 19 + Math.floor(i / 3) * 14, 6);
+        }
+        g.fillStyle(0xfff2b0, 0.12).fillCircle(tx, ty - 12, 92);
+      }
+      return;
+    }
+    case 'snow': {
+      // Fir trees and a snowman watching the match.
+      for (let i = 0; i < 7; i++) {
+        const cx = sx + 30 + rand() * Math.max(20, depth - 60);
+        const cy = y0 + 50 + rand() * (h - 100);
+        g.fillStyle(0x6b4a2f, 1).fillRect(cx - 4, cy + 20, 8, 20);
+        for (let k = 0; k < 3; k++) {
+          const sz = 34 - k * 8;
+          g.fillStyle(k === 0 ? 0x1f6b43 : 0x25794d, 1)
+            .fillTriangle(cx - sz, cy + 22 - k * 20, cx + sz, cy + 22 - k * 20, cx, cy - 18 - k * 20);
+          g.fillStyle(0xffffff, 0.75)
+            .fillTriangle(cx - sz * 0.5, cy + 14 - k * 20, cx + sz * 0.5, cy + 14 - k * 20, cx, cy - 6 - k * 20);
+        }
+      }
+      const mx = side < 0 ? sx + depth - 60 : sx + 60;
+      const my = (top + bottom) / 2;
+      g.fillStyle(0xffffff, 1).fillCircle(mx, my + 34, 30).fillCircle(mx, my - 2, 23).fillCircle(mx, my - 36, 17);
+      g.fillStyle(0x222222, 1).fillCircle(mx - 6, my - 40, 3).fillCircle(mx + 6, my - 40, 3);
+      g.fillStyle(0xff8a1c, 1).fillTriangle(mx, my - 33, mx, my - 27, mx + 16, my - 30);
+      g.fillStyle(0xe8524a, 1).fillRect(mx - 18, my - 56, 36, 10).fillRect(mx - 12, my - 76, 24, 22);
+      return;
+    }
+    case 'volcano': {
+      // Cracked rock with lava glowing through, and a smoking cone.
+      for (let i = 0; i < 26; i++) {
+        const cx = sx + 10 + rand() * Math.max(10, depth - 20);
+        const cy = y0 + 10 + rand() * (h - 20);
+        const len = 30 + rand() * 70;
+        g.lineStyle(5 + rand() * 4, 0xff6b1c, 0.55 + rand() * 0.4);
+        g.lineBetween(cx, cy, cx + len * (rand() - 0.5), cy + len);
+      }
+      const vx = side < 0 ? sx + depth - 90 : sx + 90;
+      const vy = (top + bottom) / 2;
+      g.fillStyle(0x3a2a22, 1).fillTriangle(vx - 86, vy + 90, vx + 86, vy + 90, vx, vy - 80);
+      g.fillStyle(0xff4d1c, 0.95).fillTriangle(vx - 26, vy - 40, vx + 26, vy - 40, vx, vy - 80);
+      g.fillStyle(0xffe14d, 0.9).fillTriangle(vx - 12, vy - 52, vx + 12, vy - 52, vx, vy - 80);
+      g.fillStyle(0x6b6b70, 0.4);
+      for (let i = 0; i < 4; i++) g.fillCircle(vx + (rand() - 0.5) * 40, vy - 100 - i * 34, 20 + i * 8);
+      return;
+    }
     case 'beach': {
       // The sea, with little waves, and parasols along the sand.
       for (let j = 0; j * 26 < h; j++) {
@@ -921,6 +980,35 @@ function drawTouchlines(g: G, t: Pitch, rand: () => number): void {
         if (bw < 10) break;
         g.fillStyle(RAINBOW[i % RAINBOW.length], 0.95).fillRect(bx, top - 28, bw, 20);
         g.fillStyle(RAINBOW[(i + 3) % RAINBOW.length], 0.95).fillRect(bx, bottom + 6, bw, 16);
+      }
+      break;
+    case 'night':
+      for (let i = 0; i * 118 < right - left; i++) {
+        const bx = left + i * 118;
+        const bw = Math.min(110, right - bx);
+        if (bw < 20) break;
+        g.fillStyle(i % 2 === 0 ? 0x2f7bff : 0xffe14d, 0.8).fillRect(bx, top - 26, bw, 18);
+        g.fillStyle(i % 2 === 0 ? 0xffe14d : 0x2f7bff, 0.8).fillRect(bx, bottom + 6, bw, 14);
+      }
+      break;
+    case 'snow':
+      g.fillStyle(0xffffff, 1).fillRect(left - 10, top - 30, right - left + 20, 22);
+      g.fillStyle(0xffffff, 1).fillRect(left - 10, bottom + 6, right - left + 20, 18);
+      for (let i = 0; i * 64 < right - left; i++) {
+        const bx = left + 20 + i * 64;
+        g.fillStyle(0xdcecfa, 1).fillCircle(bx, top - 18, 10).fillCircle(bx + 14, top - 14, 7);
+        g.fillStyle(0xdcecfa, 1).fillCircle(bx + 30, bottom + 16, 9);
+      }
+      break;
+    case 'volcano':
+      g.fillStyle(0x241a15, 1).fillRect(left - 10, top - 30, right - left + 20, 22);
+      g.fillStyle(0x241a15, 1).fillRect(left - 10, bottom + 6, right - left + 20, 18);
+      for (let i = 0; i * 96 < right - left; i++) {
+        const bx = left + i * 96;
+        const bw = Math.min(88, right - bx);
+        if (bw < 16) break;
+        g.fillStyle(0xff6b1c, 0.75).fillRect(bx, top - 14, bw, 5);
+        g.fillStyle(0xff6b1c, 0.75).fillRect(bx + 8, bottom + 16, bw, 4);
       }
       break;
     case 'beach':
@@ -984,6 +1072,39 @@ export function drawStadium(g: G, viewW: number, themeId?: string): void {
   for (let i = 0; i < 7; i++) {
     g.lineStyle(14, 0x000000, 0.035);
     g.strokeRect(left + i * 7, top + i * 7, right - left - i * 14, bottom - top - i * 14);
+  }
+
+  // Night, snow and lava each need one more pass over the grass.
+  if (t.decor === 'night') {
+    // Dark everywhere, with four pools of floodlight.
+    g.fillStyle(0x0a1a2a, 0.42).fillRect(left, top, right - left, bottom - top);
+    for (const cx of [left + (right - left) * 0.2, right - (right - left) * 0.2]) {
+      for (const cy of [top + 40, bottom - 40]) {
+        g.fillStyle(0xfff2b0, 0.1).fillEllipse(cx, cy, (right - left) * 0.5, (bottom - top) * 0.9);
+      }
+    }
+  } else if (t.decor === 'snow') {
+    // Patches of powder, and footprints that never melt.
+    for (let i = 0; i < 70; i++) {
+      const bx = left + rand() * (right - left);
+      const by = top + rand() * (bottom - top);
+      g.fillStyle(0xffffff, 0.5).fillEllipse(bx, by, 24 + rand() * 46, 10 + rand() * 16);
+    }
+    g.fillStyle(0xb9d4ea, 0.3).fillRect(left, top, right - left, bottom - top);
+  } else if (t.decor === 'volcano') {
+    // Cracks of lava running under the pitch.
+    for (let i = 0; i < 9; i++) {
+      let bx = left + rand() * (right - left);
+      let by = top;
+      g.lineStyle(3 + rand() * 3, 0xff6b1c, 0.45);
+      while (by < bottom) {
+        const nx = bx + (rand() - 0.5) * 60;
+        const ny = by + 40 + rand() * 40;
+        g.lineBetween(bx, by, nx, Math.min(bottom, ny));
+        bx = nx; by = ny;
+      }
+    }
+    g.fillStyle(0x000000, 0.18).fillRect(left, top, right - left, bottom - top);
   }
 
   // Markings.

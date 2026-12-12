@@ -2,7 +2,7 @@
 // entries in this list: no code change needed. Everything is drawn from these
 // numbers, so a whole roster costs no download at all.
 
-import type { TeamLineup } from './sim';
+import type { TeamLineup } from './sim.ts';
 
 export type EarStyle =
   | 'cat' | 'antenna' | 'horns' | 'frog' | 'tentacles' | 'fin'

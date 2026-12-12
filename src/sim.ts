@@ -236,7 +236,7 @@ export type SimEvent =
   | { type: 'bounce'; x: number; y: number }
   | { type: 'save'; x: number; y: number }
   | { type: 'slide'; x: number; y: number }
-  | { type: 'stun'; x: number; y: number }
+  | { type: 'stun'; x: number; y: number; by: 0 | 1 | -1 }
   | { type: 'pickup'; x: number; y: number; team: 0 | 1 }
   | { type: 'ability'; kind: AbilityKind; team: 0 | 1; x: number; y: number }
   | { type: 'ready'; team: 0 | 1 }
@@ -573,7 +573,7 @@ function useAbility(s: GameState, idx: number): void {
         const i = s.players.indexOf(q);
         if (s.ball.owner === i) { s.ball.owner = -1; s.ball.curve = 0; }
         // Thrown sideways, as if the whirl had caught them.
-        stun(s, q, (-dy / (d || 1)) * TORNADO_SPIN, (dx / (d || 1)) * TORNADO_SPIN);
+        stun(s, q, (-dy / (d || 1)) * TORNADO_SPIN, (dx / (d || 1)) * TORNADO_SPIN, false, p.team);
       }
       break;
     }
@@ -713,14 +713,15 @@ function updateKeeper(s: GameState, idx: number, dt: number): void {
   p.fx = fx / fl; p.fy = fy / fl;
 }
 
-function stun(s: GameState, p: Player, vx: number, vy: number, long = false): void {
+/** `by` is the team that caused it, or -1 when nobody did (a fast ball). */
+function stun(s: GameState, p: Player, vx: number, vy: number, long = false, by: 0 | 1 | -1 = -1): void {
   p.stunT = long ? SUPER_STUN_TIME : STUN_TIME;
   p.vx = vx;
   p.vy = vy;
   p.slideT = 0;
   p.superSlide = false;
   p.charge = -1;
-  s.events.push({ type: 'stun', x: p.x, y: p.y });
+  s.events.push({ type: 'stun', x: p.x, y: p.y, by });
 }
 
 function collidePlayers(s: GameState): void {
@@ -748,7 +749,7 @@ function collidePlayers(s: GameState): void {
         }
         const sp = att.superSlide ? 760 : 380;
         const away = vicIdx === j ? 1 : -1;
-        stun(s, vic, nx * sp * away, ny * sp * away, att.superSlide);
+        stun(s, vic, nx * sp * away, ny * sp * away, att.superSlide, att.team);
         if (s.ball.owner === vicIdx) {
           s.ball.owner = -1;
           s.ball.vx = nx * 300 * away;

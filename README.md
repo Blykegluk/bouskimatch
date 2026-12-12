@@ -35,6 +35,33 @@ gagnés entre 65 et 1160 ballons d'or, soit douze en tout. Ils sont dessinés pa
 code comme les autres, donc ils ne pèsent rien à télécharger. Le menu ne montre que
 ceux qu'on a gagnés ; l'album a maintenant trois onglets (Tenues, Ballons, Persos).
 
+Le lot E a apporté les quatre pouvoirs à gagner (voir « Les aptitudes »).
+
+Le lot F est en place : **trois défis** au menu (bouton « 🎯 Mes défis »), **six
+célébrations** après un but, **trois stades de plus** et **dix trophées**. L'album
+a maintenant sept rayons, un par bouton : 👕 tenues · ⚽ ballons · 🙂 persos ·
+⚡ pouvoirs · 🎉 célébrations · 🏟️ stades · 🏅 trophées.
+
+- **Les défis** (`src/quests.ts`) : trois à la fois, tirés d'une liste de douze
+  (« marque 2 buts au canon », « gagne un match en Champion », « fais 3 tacles »…),
+  15 à 30 ballons d'or chacun. Jamais de chronomètre, jamais de perte : un défi
+  avance match après match, même perdu, et celui qui est réussi est remplacé
+  aussitôt par un nouveau. Tous sont faisables tout seul contre l'ordinateur.
+- **Les célébrations** (`src/collection.ts`) : confettis (au départ), saut
+  périlleux, danse, pluie de cœurs, feu d'artifice, glissade sur les genoux —
+  de 190 à 1300 ballons d'or. Elles ne changent rien au jeu.
+- **Les stades** : 🌙 Nuit (260 ⚽, projecteurs et tribunes allumées), ❄️ Neige
+  (580, sapins et bonhomme de neige), 🌋 Volcan (1040, coulées de lave sous la
+  pelouse), en plus des quatre offerts. Le menu n'affiche que ceux qu'on a gagnés.
+- **Les trophées** (`src/trophies.ts`) : dix, gagnés en jouant et pas avec des
+  ballons d'or (premier but, 10 buts au canon, 25 arrêts, 30 tacles, triplé,
+  cage inviolée, 5 victoires en Champion, 25 matchs, 3 buts en banane, niveau 15).
+  Ils ne rapportent rien et ne rendent pas plus fort : ils se collectionnent.
+
+`node tools/lot-f.ts` rejoue tout ça sans navigateur : les défis avancent, paient
+et sont remplacés, les trophées ne sont annoncés qu'une fois, et rien n'est gagné
+par erreur.
+
 ## Le son
 
 `public/music.mp3` est la bande son jouée pendant les matchs (en boucle), et
@@ -116,7 +143,7 @@ situation — c'est ce qui rend le jeu jouable à 6 ans. Aucun des quatre n'est 
 remplace : c'est un goût, pas un avantage (vérifié avec `node tools/balance.ts 40 2 tornado`, et
 `node tools/powers.ts` contrôle que chacun fait bien ce qu'il promet).
 
-À deux, les deux téléphones jouent avec les pouvoirs choisis par celui qui a créé la partie.
+À deux, les deux téléphones jouent avec les pouvoirs et le stade choisis par celui qui a créé la partie.
 
 ## Développement
 

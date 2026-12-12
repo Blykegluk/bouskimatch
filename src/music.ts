@@ -2,7 +2,7 @@
 // Both are plain audio files in `public/`, so they are fetched only when a
 // match starts and never weigh on the first load of the game.
 
-import { isMuted, onMute } from './audio';
+import { isMuted, onMute } from './audio.ts';
 
 const KEY = 'bm-music';
 // Served from `public/`, next to the page itself.

@@ -1,12 +1,12 @@
 // The "play together" screen. Plain HTML on top of the game, because a phone
 // keyboard and a share link are far easier that way than inside the canvas.
 
-import { sfx, unlockAudio } from './audio';
-import { CHARACTERS, makeLineup } from './characters';
-import { chosenLoadout } from './collection';
-import { load as loadProgress } from './progress';
-import { GuestLink, HostLink, type NetError, type NetStatus, type StartMsg, normaliseCode, randomCode } from './net';
-import type { Difficulty, MatchMode, TeamLineup } from './sim';
+import { sfx, unlockAudio } from './audio.ts';
+import { CHARACTERS, makeLineup } from './characters.ts';
+import { chosenLoadout } from './collection.ts';
+import { load as loadProgress } from './progress.ts';
+import { GuestLink, HostLink, type NetError, type NetStatus, type StartMsg, normaliseCode, randomCode } from './net.ts';
+import type { Difficulty, MatchMode, TeamLineup } from './sim.ts';
 
 export interface LobbyResult {
   role: 'host' | 'guest';

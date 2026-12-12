@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { sfx, unlockAudio } from './audio';
+import { sfx, unlockAudio } from './audio.ts';
 
 export const FONT = "'Trebuchet MS', 'Arial Rounded MT Bold', Arial, sans-serif";
 

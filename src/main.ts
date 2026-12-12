@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { AlbumScene } from './album';
-import { MenuScene } from './menu';
-import { MatchScene } from './scene';
+import { AlbumScene } from './album.ts';
+import { DefisScene } from './defis.ts';
+import { MenuScene } from './menu.ts';
+import { MatchScene } from './scene.ts';
 
 const HEIGHT = 720;
 // The pitch is 1280 wide; wider screens just see more grass and get roomier controls.
@@ -26,7 +27,7 @@ const game = new Phaser.Game({
     height: HEIGHT,
   },
   input: { activePointers: 4 },
-  scene: [MenuScene, AlbumScene, MatchScene],
+  scene: [MenuScene, AlbumScene, DefisScene, MatchScene],
 });
 
 // Handle used by the automated browser checks.

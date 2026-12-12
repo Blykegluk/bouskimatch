@@ -5,23 +5,60 @@
 // The match rules (sim.ts) never read this file: the host stays the only
 // judge of a match. This is only what the device remembers about its owner.
 
+import { creditMatch, type QuestDone } from './quests.ts';
+import { newlyEarned, type Totals, type Trophy } from './trophies.ts';
+import type { Difficulty } from './sim.ts';
+
 const KEY = 'bm-progress';
 
 export const BALLS_PER_LEVEL = 60;
 export const MAX_LEVEL = 30;
 
 export interface Progress {
-  v: 1;
+  v: 2;
   balls: number;
   matches: number;
   wins: number;
   goals: number;
+  /** Running totals, used by the trophies (trophies.ts). */
+  conceded: number;
+  cannonGoals: number;
+  bananaGoals: number;
+  saves: number;
+  tackles: number;
+  cleanSheets: number;
+  championWins: number;
+  /** Most goals scored in a single match. */
+  bestGoals: number;
+  abilities: number;
   /** Local date of the last match played, for the once-a-day bonus. */
   lastDay: string;
 }
 
 function empty(): Progress {
-  return { v: 1, balls: 0, matches: 0, wins: 0, goals: 0, lastDay: '' };
+  return {
+    v: 2, balls: 0, matches: 0, wins: 0, goals: 0, conceded: 0, cannonGoals: 0,
+    bananaGoals: 0, saves: 0, tackles: 0, cleanSheets: 0, championWins: 0,
+    bestGoals: 0, abilities: 0, lastDay: '',
+  };
+}
+
+/** Everything the trophies look at, in one plain object. */
+export function totals(p: Progress): Totals {
+  return {
+    level: levelFor(p.balls),
+    matches: p.matches,
+    wins: p.wins,
+    goals: p.goals,
+    cannonGoals: p.cannonGoals,
+    bananaGoals: p.bananaGoals,
+    saves: p.saves,
+    tackles: p.tackles,
+    cleanSheets: p.cleanSheets,
+    championWins: p.championWins,
+    bestGoals: p.bestGoals,
+    abilities: p.abilities,
+  };
 }
 
 function today(): string {
@@ -51,12 +88,24 @@ export function load(): Progress {
     const p = JSON.parse(raw) as Partial<Progress>;
     // Anything missing or odd falls back to a sane value: a child's collection
     // must survive a format change, never be wiped by it.
+    const n = (v: unknown): number => Math.max(0, Math.floor(Number(v) || 0));
     return {
-      v: 1,
-      balls: Math.max(0, Math.floor(Number(p.balls) || 0)),
-      matches: Math.max(0, Math.floor(Number(p.matches) || 0)),
-      wins: Math.max(0, Math.floor(Number(p.wins) || 0)),
-      goals: Math.max(0, Math.floor(Number(p.goals) || 0)),
+      v: 2,
+      balls: n(p.balls),
+      matches: n(p.matches),
+      wins: n(p.wins),
+      goals: n(p.goals),
+      // A save written by lot A or B has none of these: they simply start at
+      // zero, and the collection is never wiped by a format change.
+      conceded: n(p.conceded),
+      cannonGoals: n(p.cannonGoals),
+      bananaGoals: n(p.bananaGoals),
+      saves: n(p.saves),
+      tackles: n(p.tackles),
+      cleanSheets: n(p.cleanSheets),
+      championWins: n(p.championWins),
+      bestGoals: n(p.bestGoals),
+      abilities: n(p.abilities),
       lastDay: typeof p.lastDay === 'string' ? p.lastDay : '',
     };
   } catch {
@@ -78,10 +127,29 @@ export interface MatchTally {
   result: 'win' | 'draw' | 'lose';
   /** Goals scored by the player's own team. */
   goals: number;
-  /** Of those, the ones blasted in with the cannon. */
+  /** Goals let in by the player's own team. */
+  conceded: number;
+  /** Of the goals scored, the ones blasted in with the cannon. */
   cannonGoals: number;
+  /** And the ones bent in with the banana shot. */
+  bananaGoals: number;
   /** Saves made by the player's own keeper. */
   saves: number;
+  /** Opponents knocked over by the player's own side. */
+  tackles: number;
+  /** Powers used by the player's own side. */
+  abilities: number;
+  difficulty: Difficulty;
+  /** Players a side, so a challenge can ask for a 4 against 4. */
+  size: number;
+}
+
+/** A blank tally, so a match only has to fill in what happens. */
+export function newTally(difficulty: Difficulty, size: number): MatchTally {
+  return {
+    result: 'draw', goals: 0, conceded: 0, cannonGoals: 0, bananaGoals: 0,
+    saves: 0, tackles: 0, abilities: 0, difficulty, size,
+  };
 }
 
 export interface RewardLine {
@@ -92,6 +160,10 @@ export interface RewardLine {
 
 export interface Reward {
   lines: RewardLine[];
+  /** Challenges finished by this match (quests.ts). */
+  quests: QuestDone[];
+  /** Trophies earned by this match (trophies.ts). */
+  trophies: Trophy[];
   total: number;
   before: number;
   after: number;
@@ -143,7 +215,7 @@ export function rewardFor(t: MatchTally, p: Progress): Reward {
   const before = p.balls;
   const after = before + total;
   return {
-    lines, total, before, after,
+    lines, total, before, after, quests: [], trophies: [],
     levelBefore: levelFor(before),
     levelAfter: levelFor(after),
     levelUp: levelFor(after) > levelFor(before),
@@ -154,12 +226,34 @@ export function rewardFor(t: MatchTally, p: Progress): Reward {
 export function finishMatch(t: MatchTally): Reward {
   const p = load();
   const r = rewardFor(t, p);
+  // The challenges are credited here, because finishing one pays on the spot
+  // and a new one has to take its place before the menu is seen again.
+  r.quests = creditMatch(t);
+  for (const q of r.quests) {
+    r.lines.push({ icon: '🎯', label: `Défi : ${q.quest.short}`, balls: q.reward });
+  }
+  r.total = r.lines.reduce((n, l) => n + l.balls, 0);
+  r.after = r.before + r.total;
+  r.levelAfter = levelFor(r.after);
+  r.levelUp = r.levelAfter > r.levelBefore;
+
   p.balls = r.after;
   p.matches += 1;
   if (t.result === 'win') p.wins += 1;
   p.goals += t.goals;
+  p.conceded += t.conceded;
+  p.cannonGoals += t.cannonGoals;
+  p.bananaGoals += t.bananaGoals;
+  p.saves += t.saves;
+  p.tackles += t.tackles;
+  p.abilities += t.abilities;
+  if (t.result === 'win' && t.conceded === 0) p.cleanSheets += 1;
+  if (t.result === 'win' && t.difficulty === 'champion') p.championWins += 1;
+  p.bestGoals = Math.max(p.bestGoals, t.goals);
   p.lastDay = today();
   save(p);
+  // Trophies are read from the totals that have just been written down.
+  r.trophies = newlyEarned(totals(p));
   return r;
 }
 

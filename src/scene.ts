@@ -1,28 +1,32 @@
 import Phaser from 'phaser';
-import { isMuted, setMuted, sfx, unlockAudio } from './audio';
-import { goalRoar, holdMusic, musicOn, setMusicOn, startMusic, stopMusic } from './music';
-import { CHARACTERS, characterById, makeLineup } from './characters';
-import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net';
-import { ballsToNext, finishMatch, levelRatio, load as loadProgress, MAX_LEVEL, type MatchTally } from './progress';
+import { isMuted, setMuted, sfx, unlockAudio } from './audio.ts';
+import { goalRoar, holdMusic, musicOn, setMusicOn, startMusic, stopMusic } from './music.ts';
+import { CHARACTERS, characterById, makeLineup } from './characters.ts';
+import { SnapshotBuffer, type GuestLink, type HostLink, type StartMsg } from './net.ts';
 import {
-  chosenLoadout, equippedBall, equippedKit, newlyUnlocked, type BallSkin, type Item, type Kit,
-} from './collection';
+  ballsToNext, finishMatch, levelRatio, load as loadProgress, MAX_LEVEL, newTally, type MatchTally,
+} from './progress.ts';
+import {
+  chosenCeleb, chosenLoadout, equippedBall, equippedKit, newlyUnlocked,
+  type BallSkin, type CelebItem, type Item, type Kit,
+} from './collection.ts';
 import {
   CHARGE_MAX, DIFFS, F, MATCH_TIME, NO_INPUT, PLAYER_R, STEP,
   abilityFor, createState, firstOutfield, playerRadius, step,
   type AbilityKind, type Difficulty, type GameState, type Player, type PlayerInput, type SimEvent, type TeamLineup,
-} from './sim';
+} from './sim.ts';
 import {
   drawBall, drawBallTrail, drawCharacter, drawIceWall, drawNetBulge, drawPickup, drawSlideMark, drawStadium,
-  newAnim, stepAnim, type Anim,
-} from './render';
-import { FONT, bigButton, destroyLayer, setButtonLabel, showLayer } from './ui';
+  heart, newAnim, stepAnim, type Anim,
+} from './render.ts';
+import { FONT, bigButton, destroyLayer, setButtonLabel, showLayer } from './ui.ts';
 
 const JOY_R = 72;
 
 /** How the end screen announces each kind of unlock. */
 const LABEL: Record<Item['kind'], string> = {
   kit: 'Nouveau maillot', ball: 'Nouveau ballon', char: 'Nouveau perso', power: 'Nouveau pouvoir',
+  celeb: 'Nouvelle célébration', pitch: 'Nouveau stade',
 };
 
 const ABILITY_ICON: Record<AbilityKind, string> = {
@@ -89,7 +93,10 @@ export class MatchScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Graphics;
   private charAnims: Anim[] = [];
   /** Short-lived drawn effects: shockwaves and impact bursts. */
-  private fx: { x: number; y: number; age: number; life: number; kind: 'ring' | 'burst'; color: number; size: number }[] = [];
+  private fx: {
+    x: number; y: number; age: number; life: number;
+    kind: 'ring' | 'burst' | 'heart'; color: number; size: number; vx?: number; vy?: number;
+  }[] = [];
   /** Slide streaks left on the grass, and the last places the ball was. */
   private marks: { x: number; y: number; fx: number; fy: number; age: number }[] = [];
   private trail: { x: number; y: number }[] = [];
@@ -106,8 +113,12 @@ export class MatchScene extends Phaser.Scene {
   private layoutW = 0;
 
   /** What this match earns, counted as it happens (see progress.ts). */
-  private tally: MatchTally = { result: 'draw', goals: 0, cannonGoals: 0, saves: 0 };
+  private tally: MatchTally = newTally('easy', 2);
   private lastCannon = { team: -1, t: -1e9 };
+  private lastBanana = { team: -1, t: -1e9 };
+  /** The celebration chosen in the album, and the one playing right now. */
+  private celeb: CelebItem = chosenCeleb(0);
+  private celebFx = { kind: '', t: 0, idx: -1 };
 
   private keys = new Set<string>();
   private isTouch = false;
@@ -159,8 +170,11 @@ export class MatchScene extends Phaser.Scene {
     }
     this.bindLink();
     this.acc = 0;
-    this.tally = { result: 'draw', goals: 0, cannonGoals: 0, saves: 0 };
+    this.tally = newTally(this.difficulty, (this.state.players.length - 2) / 2);
     this.lastCannon = { team: -1, t: -1e9 };
+    this.lastBanana = { team: -1, t: -1e9 };
+    this.celeb = chosenCeleb(owned);
+    this.celebFx = { kind: '', t: 0, idx: -1 };
     this.isTouch = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
     this.keys.clear();
     this.touches.clear();
@@ -280,7 +294,8 @@ export class MatchScene extends Phaser.Scene {
     const h = this.scale.height;
     this.pauseLayer = this.add.container(0, 0).setVisible(false).setDepth(50);
     const panel = this.add.graphics();
-    panel.fillStyle(0x000000, 0.55).fillRect(0, 0, w, h);
+    // Drawn well past the edges: the layer may be scaled down to fit.
+    panel.fillStyle(0x000000, 0.55).fillRect(-w, -h, w * 3, h * 3);
     panel.fillStyle(0x12612a, 0.97).fillRoundedRect(w / 2 - 260, h / 2 - 190, 520, 380, 26);
     panel.lineStyle(6, 0xffffff, 0.9).strokeRoundedRect(w / 2 - 260, h / 2 - 190, 520, 380, 26);
     const online = this.role !== 'solo';
@@ -728,6 +743,8 @@ export class MatchScene extends Phaser.Scene {
         break;
       }
       case 'stun':
+        // A tackle counts for the side that made it, whoever was knocked over.
+        if (e.by === this.myTeam) this.tally.tackles += 1;
         sfx.stun();
         this.dust.explode(14, e.x, e.y);
         this.cameras.main.shake(140, 0.005);
@@ -741,7 +758,9 @@ export class MatchScene extends Phaser.Scene {
         if (e.team === this.myTeam) sfx.ready();
         break;
       case 'ability':
+        if (e.team === this.myTeam) this.tally.abilities += 1;
         if (e.kind === 'cannon') this.lastCannon = { team: e.team, t: this.time.now };
+        if (e.kind === 'banana') this.lastBanana = { team: e.team, t: this.time.now };
         this.onAbility(e.kind, e.team, e.x, e.y);
         break;
       case 'whistle':
@@ -756,6 +775,11 @@ export class MatchScene extends Phaser.Scene {
           if (this.lastCannon.team === this.myTeam && this.time.now - this.lastCannon.t < 2200) {
             this.tally.cannonGoals += 1;
           }
+          if (this.lastBanana.team === this.myTeam && this.time.now - this.lastBanana.t < 2600) {
+            this.tally.bananaGoals += 1;
+          }
+        } else {
+          this.tally.conceded += 1;
         }
         // The stadium roar takes the soundtrack's place; the small synth
         // jingles would only muddy it.
@@ -765,7 +789,7 @@ export class MatchScene extends Phaser.Scene {
         this.refreshHud();
         this.cameras.main.shake(260, 0.008);
         if (mine) {
-          this.confetti.explode(110, e.x, e.y);
+          this.celebrate(e.x, e.y);
           if (!musicOn()) sfx.cheer();
         } else if (!musicOn()) {
           sfx.groan();
@@ -793,6 +817,56 @@ export class MatchScene extends Phaser.Scene {
         sfx.whistleLong();
         if (this.role !== 'guest') this.showEnd();
         break;
+    }
+  }
+
+  /**
+   * The celebration chosen in the album, played after one of our goals. Each
+   * one is drawn by code: either an effect over the pitch, or something the
+   * scorer does (see drawPlayer).
+   */
+  private celebrate(x: number, y: number): void {
+    const kind = this.celeb.id;
+    // Only the three the scorer performs need to be remembered for drawing.
+    this.celebFx = kind === 'flip' || kind === 'dance' || kind === 'knees'
+      ? { kind, t: 0.001, idx: this.lastOwner }
+      : { kind: '', t: 0, idx: -1 };
+    switch (kind) {
+      case 'flip':
+      case 'dance':
+      case 'knees':
+        // Done by the scorer, with a handful of confetti all the same.
+        this.confetti.explode(40, x, y);
+        break;
+      case 'hearts':
+        // Hearts floating up from where the ball went in.
+        for (let i = 0; i < 26; i++) {
+          this.fx.push({
+            x: x + (Math.random() - 0.5) * 220, y: y + (Math.random() - 0.5) * 120,
+            age: 0, life: 1.4 + Math.random() * 0.8, kind: 'heart',
+            color: Math.random() < 0.5 ? 0xff5c8a : 0xff9ec4,
+            size: 12 + Math.random() * 12,
+            vx: (Math.random() - 0.5) * 40, vy: -70 - Math.random() * 70,
+          });
+        }
+        break;
+      case 'fireworks':
+        // Three bursts in a row, high over the pitch.
+        for (let i = 0; i < 3; i++) {
+          this.time.delayedCall(i * 320, () => {
+            const fx2 = F.w / 2 + (Math.random() - 0.5) * 700;
+            const fy2 = 120 + Math.random() * 180;
+            this.confetti.explode(60, fx2, fy2);
+            this.fx.push({
+              x: fx2, y: fy2, age: 0, life: 0.7, kind: 'burst',
+              color: [0xffe14d, 0x58d6ff, 0xff5c8a][i % 3], size: 150,
+            });
+            sfx.cannon();
+          });
+        }
+        break;
+      default:
+        this.confetti.explode(110, x, y);
     }
   }
 
@@ -872,9 +946,25 @@ export class MatchScene extends Phaser.Scene {
     // Anything the match unlocked, announced right here: a child should not
     // have to open the album to find out something new arrived.
     const gained = newlyUnlocked(r.before, r.after);
+    // Everything shown once the level bar has settled: what the golden balls
+    // unlocked, then the trophies this match earned.
+    const all = [
+      ...gained.map((item) => `🎁 ${LABEL[item.kind]} : ${item.name} !`),
+      ...r.trophies.map((tr) => `${tr.icon} Trophée : ${tr.name} !`),
+    ];
+    // A very good match can unlock half a dozen things at once; past four,
+    // the rest is summed up in one line and waits in the album.
+    const announce = all.length > 4
+      ? [...all.slice(0, 3), `… et ${all.length - 3} autres dans ton album !`]
+      : all;
 
-    const pw = 660;
-    const ph = 406 + r.lines.length * 32 + gained.length * 36;
+    const pw = 700;
+    // Lines get tighter when there are many, and the whole panel is scaled
+    // down if it still does not fit the screen.
+    const STEP_Y = r.lines.length > 6 ? 27 : 32;
+    const ph = 406 + r.lines.length * STEP_Y + announce.length * 34;
+    const fit = Math.min(1, (h - 16) / ph);
+    this.endLayer.setScale(fit).setPosition((w * (1 - fit)) / 2, (h * (1 - fit)) / 2);
     const top = h / 2 - ph / 2;
     const panel = this.add.graphics();
     panel.fillStyle(0x000000, 0.55).fillRect(0, 0, w, h);
@@ -905,7 +995,7 @@ export class MatchScene extends Phaser.Scene {
       this.tweens.add({ targets: [left, right], alpha: 1, duration: 150, delay });
       this.time.delayedCall(delay, () => sfx.coin(i));
       parts.push(left, right);
-      y += 32;
+      y += STEP_Y;
     });
 
     // --- the total, then the level bar filling up
@@ -946,9 +1036,8 @@ export class MatchScene extends Phaser.Scene {
     parts.push(bar, lvl, hint);
 
     // --- new outfits or balls, shown once the bar has settled.
-    const gainTexts = gained.map((item, i) => {
-      const t = this.add.text(w / 2, hintY + 38 + i * 36,
-        `🎁 ${LABEL[item.kind]} : ${item.name} !`, {
+    const gainTexts = announce.map((label, i) => {
+      const t = this.add.text(w / 2, hintY + 38 + i * 34, label, {
           fontFamily: FONT, fontSize: '26px', fontStyle: 'bold', color: '#ffe14d',
           stroke: '#0b3d1a', strokeThickness: 6,
         }).setOrigin(0.5).setAlpha(0).setScale(0.7);
@@ -1028,11 +1117,24 @@ export class MatchScene extends Phaser.Scene {
 
     const dt = Math.min(0.05, this.game.loop.delta / 1000);
     s.players.forEach((p, i) => stepAnim(this.charAnims[i], p, dt));
+    // The scorer celebrates for a second and a half, then plays on.
+    if (this.celebFx.t > 0) {
+      this.celebFx.t += dt;
+      if (this.celebFx.t > 1.5) this.celebFx = { kind: '', t: 0, idx: -1 };
+    }
 
     // Shockwaves and bursts, drawn on the grass under everyone.
     this.fx = this.fx.filter((f) => (f.age += dt) < f.life);
     for (const f of this.fx) {
       const k = f.age / f.life;
+      if (f.kind === 'heart') {
+        // Floating up, swaying a little, fading out at the end.
+        f.x += (f.vx ?? 0) * dt + Math.sin(f.age * 6) * 14 * dt;
+        f.y += (f.vy ?? 0) * dt;
+        g.fillStyle(f.color, Math.min(1, 2.2 * (1 - k)));
+        heart(g, f.x, f.y, f.size);
+        continue;
+      }
       if (f.kind === 'ring') {
         g.lineStyle(Math.max(2, 10 * (1 - k)), f.color, 0.85 * (1 - k));
         g.strokeCircle(f.x, f.y, 10 + f.size * k);
@@ -1098,6 +1200,31 @@ export class MatchScene extends Phaser.Scene {
   private drawPlayer(g: Phaser.GameObjects.Graphics, p: Player, i: number): void {
     const seat = this.state.controlled.indexOf(i);
     const anim = this.charAnims[i];
+    // A celebration the scorer performs: the whole character is turned or
+    // swayed, which costs nothing but reads from across the room.
+    const c = this.celebFx;
+    const mine = c.t > 0 && c.idx === i;
+    if (mine) {
+      const k = c.t;
+      g.save();
+      g.translateCanvas(p.x, p.y);
+      if (c.kind === 'flip') {
+        g.rotateCanvas(k * Math.PI * 2);
+        g.translateCanvas(0, -Math.sin(k * Math.PI) * 40);
+      } else if (c.kind === 'dance') {
+        g.rotateCanvas(Math.sin(k * 22) * 0.34);
+        g.translateCanvas(Math.sin(k * 11) * 18, -Math.abs(Math.sin(k * 22)) * 10);
+      } else {
+        // Knees: leaning back, sliding, with streaks left on the grass.
+        g.rotateCanvas(-0.5);
+        if (Math.random() < 0.5) {
+          this.marks.push({ x: p.x, y: p.y, fx: p.fx, fy: p.fy, age: 0 });
+          if (this.marks.length > 14) this.marks.shift();
+        }
+      }
+      g.translateCanvas(-p.x, -p.y);
+      anim.celebrate = 1;
+    }
     if (p.turboT > 0 && Math.random() < 0.8) this.flames.emitParticleAt(p.x - p.fx * 24, p.y - p.fy * 24, 1);
     if (p.turboT > 0) {
       // Speed lines streaming out behind a turbo.
@@ -1130,6 +1257,7 @@ export class MatchScene extends Phaser.Scene {
       // still read at a glance.
       kit: p.team === this.myTeam ? this.myKit : undefined,
     });
+    if (mine) g.restore();
   }
 
   private drawHud(): void {

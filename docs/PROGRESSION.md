@@ -155,7 +155,7 @@ même échelle qu'avant (facile 4,8 - 0,3 · normal 2,65 - 1,15 · champion 2,1 
 | C ⏳ | Rendu des personnages et du terrain (§6) | Le jeu ne ressemble plus à un prototype |
 | D ✅ | 6 nouveaux personnages | 12 personnages au total |
 | E ✅ | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |
-| F | Défis, célébrations, stades, trophées | De quoi revenir longtemps |
+| F ✅ | Défis, célébrations, stades, trophées | De quoi revenir longtemps |
 | G | Code de sauvegarde pour changer d’appareil | La collection suit l’enfant |
 
 Je te montre le résultat en ligne à la fin de chaque lot, tu testes avec les
@@ -223,3 +223,45 @@ combinaison : personne n'a un pouvoir que l'autre n'a pas.
   ne demandera pas de code.
 - Sauvegarde dans le navigateur, avec une version pour pouvoir faire évoluer
   le format sans effacer la collection d’un enfant.
+
+### Lot F — 12/12
+
+Les quatre morceaux du §3 et du §5 sont là.
+
+**Les défis** (`src/quests.ts`) : trois affichés derrière le bouton « 🎯 Mes défis »
+du menu, tirés d'une liste de douze, 15 à 30 ballons d'or chacun. Ils n'expirent
+jamais, ne reculent jamais (un match perdu fait avancer aussi), et celui qui est
+réussi est remplacé aussitôt — la liste montre toujours trois défis. Tous sont
+faisables seul contre l'ordinateur. J'ai préféré un écran à part à trois lignes de
+plus dans le menu : le menu est déjà chargé, et un enfant de 6 ans lit mal une
+liste coincée entre deux rangées de boutons. Le défi réussi s'annonce là où ça
+compte, sur l'écran de fin de match, avec les ballons qu'il paie.
+
+**Les célébrations** : six, de 0 à 1300 ⚽ — confettis (au départ), saut périlleux,
+danse, pluie de cœurs, feu d'artifice, glissade sur les genoux. Trois sont jouées
+par le buteur lui-même (il tourne, se déhanche, glisse en laissant des traces),
+trois sont des effets sur le terrain. Tout est dessiné par le code, rien à
+télécharger.
+
+**Les stades** : 🌙 Nuit (260), ❄️ Neige (580), 🌋 Volcan (1040), en plus des
+quatre offerts — sept au total. Le menu n'affiche que ceux qu'on a gagnés et la
+rangée se resserre pour tenir sur un téléphone, comme la rangée des persos. Le
+choix est gardé dans la collection, donc l'album peut le changer lui aussi.
+
+**Les trophées** (`src/trophies.ts`) : dix, gagnés en jouant et pas avec des
+ballons d'or, donc ils ne se « débloquent » pas, ils se méritent : premier but,
+10 buts au canon, 3 buts en banane, 25 arrêts, 30 tacles, triplé, cage inviolée,
+5 victoires en Champion, 25 matchs, niveau 15. Ils ne paient rien et ne changent
+rien dans un match : c'est de la fierté, affichée dans l'album, annoncée une fois
+sur l'écran de fin.
+
+L'album est passé à sept rayons. Les boutons ne portent plus qu'une icône et un
+compte (👕 13/13, 🏅 7/10…) avec le nom du rayon écrit juste en dessous : sept
+étiquettes complètes ne tiendraient pas sur un téléphone.
+
+Mesuré avec `node tools/lot-f.ts` (sans navigateur) : trois défis au départ sans
+doublon, un défi fini en trois matchs paie bien ses ballons et quitte la liste,
+un match perdu fait quand même avancer, un gros match donne sept trophées d'un
+coup et ne les annonce qu'une fois. L'écran de fin se resserre tout seul quand il
+y a trop à annoncer (au-delà de quatre nouveautés : « … et 3 autres dans ton
+album ! »). L'album compte maintenant 55 cases plus 10 trophées.

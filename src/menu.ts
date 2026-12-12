@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
-import { sfx, unlockAudio } from './audio';
-import { CHARACTERS, characterById, type Character } from './characters';
-import { chosenChar, equip, equippedKit, nextUnlock, ownedChars } from './collection';
-import { openLobby } from './lobby';
-import { PITCHES } from './pitches';
-import { levelFor, levelRatio, load as loadProgress } from './progress';
-import { drawCharacter, drawStadium, newAnim, previewPlayer, stepAnim } from './render';
-import { TEAM_SIZES, type Difficulty, type TeamSize } from './sim';
-import { FONT, bigButton } from './ui';
+import { sfx, unlockAudio } from './audio.ts';
+import { CHARACTERS, characterById, type Character } from './characters.ts';
+import { chosenChar, chosenPitch, equip, equippedKit, nextUnlock, ownedChars } from './collection.ts';
+import { openLobby } from './lobby.ts';
+import { ownedPitches, type Pitch } from './pitches.ts';
+import { levelFor, levelRatio, load as loadProgress } from './progress.ts';
+import { active as activeQuests } from './quests.ts';
+import { drawCharacter, drawStadium, newAnim, previewPlayer, stepAnim } from './render.ts';
+import { TEAM_SIZES, type Difficulty, type TeamSize } from './sim.ts';
+import { FONT, bigButton } from './ui.ts';
 
 const DIFF_LABELS: { key: Difficulty; label: string; color: number }[] = [
   { key: 'easy', label: '😊 Facile', color: 0x4ec76a },
@@ -45,6 +46,9 @@ export class MenuScene extends Phaser.Scene {
   /** The characters earned so far: the row grows as the album fills up. */
   private roster: Character[] = CHARACTERS.slice(0, 6);
   private charGap = CHAR_GAP;
+  /** The pitches earned so far: the row grows as the album fills up. */
+  private pitches: Pitch[] = [];
+  private pitchGap = PITCH_GAP;
 
   constructor() {
     super('menu');
@@ -65,7 +69,11 @@ export class MenuScene extends Phaser.Scene {
     const want = chosenChar(balls).id;
     this.charPick = Math.max(0, this.roster.findIndex((c) => c.id === want));
     this.diffPick = (this.registry.get('diffPick') as Difficulty) ?? 'easy';
-    this.pitchPick = (this.registry.get('themePick') as string) ?? 'stade';
+    // The pitch is kept in the collection, like the outfit, so the album can
+    // set it too — and so a pitch that is not earned falls back to the first.
+    this.pitchPick = chosenPitch(balls).id;
+    this.pitches = ownedPitches(balls);
+    this.pitchGap = Math.min(PITCH_GAP, (w - 120) / Math.max(1, this.pitches.length));
     this.sizePick = (this.registry.get('sizePick') as TeamSize) ?? 2;
     this.myKit = equippedKit(balls);
 
@@ -133,22 +141,41 @@ export class MenuScene extends Phaser.Scene {
     });
 
     // --- pitch: the names and icons say it, so no heading here.
-    PITCHES.forEach((p, i) => {
+    const pw = Math.min(242, this.pitchGap - 8);
+    this.pitches.forEach((p, i) => {
       this.pitchMarks.push(this.add.graphics());
-      bigButton(this, w / 2 + (i - (PITCHES.length - 1) / 2) * PITCH_GAP, PITCH_Y, {
-        w: 242, h: 56, label: `${p.icon} ${p.name}`, color: 0x3b7f8c, fontSize: 25,
-        onClick: () => { this.pitchPick = p.id; this.drawMarks(); this.drawBackdrop(); },
+      bigButton(this, this.pitchX(i), PITCH_Y, {
+        w: pw, h: 56, label: `${p.icon} ${p.name}`, color: 0x3b7f8c,
+        fontSize: this.pitches.length > 5 ? 20 : 25,
+        onClick: () => {
+          this.pitchPick = p.id;
+          equip({ kind: 'pitch', id: p.id, name: p.name, icon: p.icon, at: p.at });
+          this.drawMarks();
+          this.drawBackdrop();
+        },
       });
     });
 
-    bigButton(this, w / 2 - 334, PLAY_Y, {
+    // The three challenges live on their own screen; the button says how many
+    // are already finished so there is a reason to open it.
+    const quests = activeQuests();
+    const near = quests.filter((q) => q.done > 0).length;
+    bigButton(this, w / 2 - 434, PLAY_Y, {
+      w: 200, h: 84, label: near > 0 ? `🎯 Mes défis\n${near} commencé${near > 1 ? 's' : ''}` : '🎯 Mes\ndéfis',
+      color: 0xd6675b, fontSize: 22,
+      onClick: () => {
+        this.remember();
+        this.scene.start('defis');
+      },
+    });
+    bigButton(this, w / 2 - 208, PLAY_Y, {
       w: 220, h: 84, label: '🎁 Mon\nalbum', color: 0x8c5bd6, fontSize: 25,
       onClick: () => {
         this.remember();
         this.scene.start('album');
       },
     });
-    bigButton(this, w / 2 - 64, PLAY_Y, {
+    bigButton(this, w / 2 + 68, PLAY_Y, {
       w: 300, h: 84, label: '▶  JOUER SEUL', color: 0x2f7bff, fontSize: 31,
       onClick: () => this.startMatch(),
     });
@@ -159,7 +186,7 @@ export class MenuScene extends Phaser.Scene {
         this.startMatch();
       },
     });
-    bigButton(this, w / 2 + 254, PLAY_Y, {
+    bigButton(this, w / 2 + 384, PLAY_Y, {
       w: 300, h: 84, label: '👬  JOUER À DEUX', color: 0xe2a32a, fontSize: 29,
       onClick: () => this.openOnline(),
     });
@@ -183,6 +210,10 @@ export class MenuScene extends Phaser.Scene {
 
     // A shared link (…?p=CODE) opens the join screen straight away.
     if (new URLSearchParams(location.search).get('p')) this.openOnline();
+  }
+
+  private pitchX(i: number): number {
+    return this.scale.width / 2 + (i - (this.pitches.length - 1) / 2) * this.pitchGap;
   }
 
   private label(x: number, y: number, text: string): void {
@@ -336,11 +367,10 @@ export class MenuScene extends Phaser.Scene {
       g.clear();
       if (TEAM_SIZES[i] === this.sizePick) ring(g, w / 2 + (i - 1) * 248, SIZE_Y, 240, 72);
     });
+    const pw = Math.min(242, this.pitchGap - 8);
     this.pitchMarks.forEach((g, i) => {
       g.clear();
-      if (PITCHES[i].id === this.pitchPick) {
-        ring(g, w / 2 + (i - (PITCHES.length - 1) / 2) * PITCH_GAP, PITCH_Y, 258, 72);
-      }
+      if (this.pitches[i].id === this.pitchPick) ring(g, this.pitchX(i), PITCH_Y, pw + 16, 72);
     });
   }
 }

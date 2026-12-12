@@ -11,8 +11,9 @@ export type KitStyle =
   | 'classic' | 'stripes' | 'flames' | 'stars' | 'camo' | 'hoops'
   | 'sash' | 'bolt' | 'spots' | 'rainbow' | 'hearts' | 'checks' | 'gold';
 
-import { CHARACTERS } from './characters';
-import { ABILITY_SLOT, DEFAULT_LOADOUT, type AbilityKind, type AbilitySlot, type Loadout } from './sim';
+import { CHARACTERS } from './characters.ts';
+import { PITCHES } from './pitches.ts';
+import { ABILITY_SLOT, DEFAULT_LOADOUT, type AbilityKind, type AbilitySlot, type Loadout } from './sim.ts';
 
 export type BallStyle =
   | 'classic' | 'melon' | 'beach' | 'fire' | 'egg' | 'bowling' | 'star' | 'disco' | 'ice';
@@ -61,7 +62,45 @@ export interface PowerItem {
   at: number;
 }
 
-export type Item = Kit | BallSkin | CharItem | PowerItem;
+/** How a goal is celebrated. Drawn by code, like everything else. */
+export type CelebStyle = 'confetti' | 'flip' | 'dance' | 'hearts' | 'fireworks' | 'knees';
+
+export interface CelebItem {
+  kind: 'celeb';
+  id: CelebStyle;
+  name: string;
+  icon: string;
+  at: number;
+}
+
+/** A pitch of pitches.ts, earned like the rest. */
+export interface PitchItem {
+  kind: 'pitch';
+  id: string;
+  name: string;
+  icon: string;
+  at: number;
+}
+
+export type Item = Kit | BallSkin | CharItem | PowerItem | CelebItem | PitchItem;
+
+const celeb = (id: CelebStyle, name: string, icon: string, at: number): CelebItem =>
+  ({ kind: 'celeb', id, name, icon, at });
+
+/** Six ways to celebrate a goal (docs/PROGRESSION.md §3). */
+export const CELEBS: CelebItem[] = [
+  celeb('confetti', 'Confettis', '\u{1F38A}', 0),
+  celeb('flip', 'Saut périlleux', '\u{1F938}', 190),
+  celeb('dance', 'Danse', '\u{1F57A}', 430),
+  celeb('hearts', 'Pluie de cœurs', '\u{1F495}', 760),
+  celeb('fireworks', 'Feu d’artifice', '\u{1F386}', 1020),
+  celeb('knees', 'Glissade sur les genoux', '\u{1F6F7}', 1300),
+];
+
+/** Built from pitches.ts, so a new pitch only goes in one file. */
+export const PITCH_ITEMS: PitchItem[] = PITCHES.map((q) => ({
+  kind: 'pitch', id: q.id, name: q.name, icon: q.icon, at: q.at,
+}));
 
 const power = (id: AbilityKind, name: string, at: number): PowerItem =>
   ({ kind: 'power', id, name, slot: ABILITY_SLOT[id], at });
@@ -116,7 +155,7 @@ export const CHARS: CharItem[] = CHARACTERS.map((c) => ({
   kind: 'char', id: c.id, name: c.name, at: c.at ?? 0,
 }));
 
-export const ITEMS: Item[] = [...KITS, ...BALLS, ...CHARS, ...POWERS];
+export const ITEMS: Item[] = [...KITS, ...BALLS, ...CHARS, ...POWERS, ...CELEBS, ...PITCH_ITEMS];
 
 /** Everything that can be earned, in the order it arrives. */
 export const UNLOCKS: Item[] = ITEMS.filter((i) => i.at > 0).sort((a, b) => a.at - b.at);
@@ -163,6 +202,8 @@ const BALL_KEY = 'bm-ball';
 const CHAR_KEY = 'bm-char';
 /** One key per slot: 'bm-power-shot', 'bm-power-run'… */
 const POWER_KEY = 'bm-power-';
+const CELEB_KEY = 'bm-celeb';
+const PITCH_KEY = 'bm-pitch';
 
 function read(key: string): string {
   try {
@@ -220,8 +261,22 @@ export function chosenLoadout(balls: number): Loadout {
   return out;
 }
 
+/** The celebration played after one of the player's goals. */
+export function chosenCeleb(balls: number): CelebItem {
+  const c = CELEBS.find((q) => q.id === read(CELEB_KEY));
+  return c && owned(c, balls) ? c : CELEBS[0];
+}
+
+/** The pitch chosen in the menu, kept here so the album can set it too. */
+export function chosenPitch(balls: number): PitchItem {
+  const q = PITCH_ITEMS.find((x) => x.id === read(PITCH_KEY));
+  return q && owned(q, balls) ? q : PITCH_ITEMS[0];
+}
+
 export function equip(item: Item): void {
   if (item.kind === 'power') { write(POWER_KEY + item.slot, item.id); return; }
+  if (item.kind === 'celeb') { write(CELEB_KEY, item.id); return; }
+  if (item.kind === 'pitch') { write(PITCH_KEY, item.id); return; }
   write(item.kind === 'kit' ? KIT_KEY : item.kind === 'ball' ? BALL_KEY : CHAR_KEY, item.id);
 }
 
@@ -229,6 +284,8 @@ export function equippedId(kind: Item['kind'], balls: number): string {
   if (kind === 'kit') return equippedKit(balls).id;
   if (kind === 'ball') return equippedBall(balls).id;
   if (kind === 'char') return chosenChar(balls).id;
+  if (kind === 'celeb') return chosenCeleb(balls).id;
+  if (kind === 'pitch') return chosenPitch(balls).id;
   return '';
 }
 
