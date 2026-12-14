@@ -95,9 +95,13 @@ function draw(taken: Set<string>): Stored | undefined {
   return { id: left[Math.floor(Math.random() * left.length)].id, n: 0 };
 }
 
-/** Tops the list up to three and writes it down. */
-function fill(list: Stored[]): Stored[] {
-  const taken = new Set(list.map((x) => x.id));
+/**
+ * Tops the list up to three and writes it down. `avoid` holds the challenges
+ * just finished: drawing one again straight away would look like nothing
+ * happened.
+ */
+function fill(list: Stored[], avoid: Iterable<string> = []): Stored[] {
+  const taken = new Set([...list.map((x) => x.id), ...avoid]);
   while (list.length < ACTIVE) {
     const next = draw(taken);
     if (!next) break;
@@ -133,10 +137,21 @@ export function creditMatch(t: MatchTally): QuestDone[] {
     else kept.push({ id: row.id, n });
   }
   // The finished ones leave the list; new ones take their place at once, so
-  // the menu always shows three.
+  // the menu always shows three — but never the one just finished.
   write(kept);
-  fill(kept);
+  fill(kept, done.map((d) => d.quest.id));
   return done;
+}
+
+/** The list as it stands, for the save code (save.ts). */
+export function snapshot(): Stored[] {
+  return fill(read());
+}
+
+/** Puts a list back, as it came out of a save code. */
+export function restore(list: { id: string; n: number }[]): void {
+  write(list.filter((x) => questById(x.id)).map((x) => ({ id: x.id, n: Math.max(0, Math.floor(x.n)) })));
+  fill(read());
 }
 
 /** Used by the tools and by a future "start over" button. */

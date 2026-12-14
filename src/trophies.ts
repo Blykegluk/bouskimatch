@@ -101,6 +101,16 @@ export function newlyEarned(p: Totals): Trophy[] {
   return fresh;
 }
 
+/**
+ * Marks everything already earned as announced. Used after a save code is
+ * taken in: the trophies came with it, they are not news.
+ */
+export function markAllSeen(p: Totals): void {
+  const seen = readSeen();
+  for (const tr of TROPHIES) if (earned(tr, p)) seen.add(tr.id);
+  writeSeen(seen);
+}
+
 /** Used by the tools and by a future "start over" button. */
 export function reset(): void {
   writeSeen(new Set());

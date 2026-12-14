@@ -14,6 +14,7 @@ import { pitchById } from './pitches.ts';
 import { levelFor, load as loadProgress, totals } from './progress.ts';
 import { TROPHIES, earned, earnedCount, type Totals, type Trophy } from './trophies.ts';
 import { drawBall, drawCharacter, drawKit, newAnim, previewPlayer, stepAnim } from './render.ts';
+import { openSaveCode } from './savepanel.ts';
 import { FONT, bigButton, setButtonLabel } from './ui.ts';
 
 type Tab = 'kit' | 'ball' | 'char' | 'power' | 'celeb' | 'pitch' | 'trophy';
@@ -164,9 +165,23 @@ export class AlbumScene extends Phaser.Scene {
       stroke: '#0b3d1a', strokeThickness: 4,
     }).setOrigin(0.5);
 
-    bigButton(this, w / 2, 650, {
+    bigButton(this, w / 2 - 170, 650, {
       w: 300, h: 72, label: '◀  Retour', color: 0x4ec76a, fontSize: 30,
       onClick: () => this.scene.start('menu'),
+    });
+    // The save code lives here: this is the screen about the collection.
+    bigButton(this, w / 2 + 170, 650, {
+      w: 300, h: 72, label: '🔑  Mon code', color: 0x3b7f8c, fontSize: 30,
+      onClick: () => {
+        this.scene.pause();
+        openSaveCode({
+          onDone: (changed) => {
+            this.scene.resume();
+            // A collection that has just arrived has to be drawn again.
+            if (changed) this.scene.restart({ tab: this.tab });
+          },
+        });
+      },
     });
 
     this.buildPage();

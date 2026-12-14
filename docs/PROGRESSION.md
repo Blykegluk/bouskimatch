@@ -156,7 +156,7 @@ même échelle qu'avant (facile 4,8 - 0,3 · normal 2,65 - 1,15 · champion 2,1 
 | D ✅ | 6 nouveaux personnages | 12 personnages au total |
 | E ✅ | 4 nouveaux pouvoirs + écran de choix | Des façons de jouer différentes |
 | F ✅ | Défis, célébrations, stades, trophées | De quoi revenir longtemps |
-| G | Code de sauvegarde pour changer d’appareil | La collection suit l’enfant |
+| G ✅ | Code de sauvegarde pour changer d’appareil | La collection suit l’enfant |
 
 Je te montre le résultat en ligne à la fin de chaque lot, tu testes avec les
 enfants, et on corrige avant de passer au suivant. Si un lot ne te plaît pas,
@@ -275,3 +275,34 @@ bouge pas (`node tools/balance.ts 40 2`, victoires du bot « enfant » : 100 / 5
 facile au lieu de 4,7. Comme l'essentiel des ballons d'or est payé par match (3
 jouée + 5 victoire + 5 première du jour) et pas par but, des matchs plus courts
 font monter de niveau **plus vite** : un niveau tous les trois ou quatre matchs.
+
+### Lot G — 14/12
+
+Le plan est fini. Bouton « 🔑 Mon code » dans l'album : un code de 48 caractères
+en groupes de quatre, avec « Copier le code » et « Copier le lien ». Sur l'autre
+appareil on colle et on touche « Récupérer cette collection », ou on ouvre le
+lien (`…/?s=CODE`), qui remplit la case tout seul.
+
+Ce que le code porte : les ballons d'or, les douze totaux que lisent les trophées
+(donc les trophées suivent sans être encodés, et ils ne sont pas réannoncés à la
+fin du match suivant), ce qui est porté (tenue, ballon, perso, célébration,
+stade), les quatre pouvoirs choisis et où en sont les trois défis. Rien ne part
+sur un serveur et il n'y a toujours aucun compte : le code **est** la collection.
+
+Choix de format : chiffres et majuscules sans les lettres qui se ressemblent
+(pas de I, L, O ni U — alphabet de Crockford), donc un enfant qui recopie à la
+main peut écrire O pour 0 ou L pour 1, c'est pardonné à la lecture. Une somme de
+contrôle en fin de code fait qu'un code abîmé est refusé **avant** que quoi que
+ce soit soit écrit : la collection de l'appareil n'est jamais à moitié remplacée.
+Et une tenue n'est portée que si les ballons d'or du code la paient, pour qu'un
+code bricolé à la main ne donne rien de plus.
+
+Mesuré avec `node tools/save-code.ts` : une collection complète (1320 ⚽, tout
+gagné, défis en cours) part et revient entière sur un appareil vide, et quatre
+codes abîmés (vide, n'importe quoi, une lettre changée, coupé en deux) sont
+refusés sans toucher aux 500 ballons d'or déjà là. Essayé aussi à la main dans le
+navigateur, par le lien.
+
+Au passage : un défi qui vient d'être réussi n'est plus retiré au sort tout de
+suite — il arrivait qu'il revienne aussitôt, ce qui donnait l'impression que rien
+ne s'était passé.

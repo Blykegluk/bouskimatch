@@ -3,6 +3,8 @@ import { sfx, unlockAudio } from './audio.ts';
 import { CHARACTERS, characterById, type Character } from './characters.ts';
 import { chosenChar, chosenPitch, equip, equippedKit, nextUnlock, ownedChars } from './collection.ts';
 import { openLobby } from './lobby.ts';
+import { codeFromUrl } from './save.ts';
+import { openSaveCode } from './savepanel.ts';
 import { ownedPitches, type Pitch } from './pitches.ts';
 import { levelFor, levelRatio, load as loadProgress } from './progress.ts';
 import { active as activeQuests } from './quests.ts';
@@ -208,8 +210,10 @@ export class MenuScene extends Phaser.Scene {
       this.relayout?.remove();
     });
 
-    // A shared link (…?p=CODE) opens the join screen straight away.
+    // A shared link (…?p=CODE) opens the join screen straight away, and a
+    // save link (…?s=CODE) offers to take that collection in.
     if (new URLSearchParams(location.search).get('p')) this.openOnline();
+    else if (codeFromUrl()) this.openSave(codeFromUrl());
   }
 
   private pitchX(i: number): number {
@@ -289,6 +293,24 @@ export class MenuScene extends Phaser.Scene {
     this.registry.set('diffPick', this.diffPick);
     this.registry.set('themePick', this.pitchPick);
     this.registry.set('sizePick', this.sizePick);
+  }
+
+  /** The save code screen, from a shared link or from the album. */
+  private openSave(incoming?: string): void {
+    this.remember();
+    this.lobbyOpen = true;
+    this.scene.pause();
+    openSaveCode({
+      incoming,
+      onDone: (changed) => {
+        history.replaceState(null, '', location.pathname);
+        this.lobbyOpen = false;
+        this.scene.resume();
+        // The menu shows the level, the characters and the pitches, so it is
+        // rebuilt from scratch when a collection has just arrived.
+        if (changed) this.scene.restart();
+      },
+    });
   }
 
   private openOnline(): void {

@@ -118,6 +118,21 @@ huit, et la distance au coéquipier le plus proche de 165 à 219 pixels (`node t
 Les niveaux ont été réglés à nouveau pour que l'échelle reste la même : facile se gagne
 toujours à tous les coups, normal se joue, champion fait mal.
 
+Le lot G termine le plan : un **code de sauvegarde** pour emporter sa collection
+sur un autre appareil. Bouton « 🔑 Mon code » dans l'album : il affiche un code
+de 48 caractères (groupes de quatre), avec « Copier le code » et « Copier le
+lien ». Sur l'autre appareil, on colle le code et on touche « Récupérer cette
+collection » — ou on ouvre le lien, qui pré-remplit la case. Le code contient les
+ballons d'or, les totaux (donc les trophées), ce qui est porté (tenue, ballon,
+perso, célébration, stade), les quatre pouvoirs choisis et où en sont les trois
+défis. Il ne part sur aucun serveur, il n'y a toujours aucun compte à créer.
+
+Un code faux est refusé sans rien toucher (somme de contrôle), les lettres qu'un
+enfant confond sont pardonnées (O pour 0, I ou L pour 1), et une case gagnée sur
+l'autre appareil n'est portée que si le code la paie — on ne peut pas se dessiner
+une tenue qu'on n'a pas. `node tools/save-code.ts` vérifie l'aller-retour complet
+et les codes abîmés.
+
 ## La durée d'un match
 
 Un match dure **1 min 30** (`MATCH_TIME` dans `src/sim.ts`), chrono affiché en haut
