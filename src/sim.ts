@@ -18,7 +18,7 @@ export const BALL_R = 11;
 export const PLAYER_R = 26;
 export const CHARGE_MAX = 0.6;
 export const STEP = 1 / 60;
-export const MATCH_TIME = 120;
+export const MATCH_TIME = 90;
 
 const MAX_SPEED = 275;
 const ACCEL = 2300;

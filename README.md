@@ -118,6 +118,17 @@ huit, et la distance au coéquipier le plus proche de 165 à 219 pixels (`node t
 Les niveaux ont été réglés à nouveau pour que l'échelle reste la même : facile se gagne
 toujours à tous les coups, normal se joue, champion fait mal.
 
+## La durée d'un match
+
+Un match dure **1 min 30** (`MATCH_TIME` dans `src/sim.ts`), chrono affiché en haut
+au milieu, qui bat la mesure dans les quinze dernières secondes. C'était deux
+minutes jusqu'au 14/12 : à deux minutes, une partie paraissait longue. Mesuré avec
+`node tools/balance.ts 40 2` : l'échelle des niveaux ne bouge pas (victoires du
+bot « enfant » 100 / 50 / 33 % contre 98 / 48 / 38 % avant) et il reste largement
+de quoi marquer (3,5 buts par match en facile au lieu de 4,7). Comme la plus grosse
+part des ballons d'or est payée par match et non par but, des matchs plus courts
+font monter de niveau plus vite.
+
 ## Commandes
 
 - Téléphone : joystick à gauche, bouton ballon pour tirer, bouton nuage pour le tacle, bouton éclair pour l'aptitude.

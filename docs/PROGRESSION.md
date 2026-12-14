@@ -265,3 +265,13 @@ un match perdu fait quand même avancer, un gros match donne sept trophées d'un
 coup et ne les annonce qu'une fois. L'écran de fin se resserre tout seul quand il
 y a trop à annoncer (au-delà de quatre nouveautés : « … et 3 autres dans ton
 album ! »). L'album compte maintenant 55 cases plus 10 trophées.
+
+### Durée d'un match — 14/12
+
+Anthony a demandé si les matchs finissaient : ils duraient deux minutes, et ça
+paraissait long. Un match dure maintenant **1 min 30**. L'échelle des niveaux ne
+bouge pas (`node tools/balance.ts 40 2`, victoires du bot « enfant » : 100 / 50 /
+33 % contre 98 / 48 / 38 %) et un enfant marque encore 3,5 buts par match en
+facile au lieu de 4,7. Comme l'essentiel des ballons d'or est payé par match (3
+jouée + 5 victoire + 5 première du jour) et pas par but, des matchs plus courts
+font monter de niveau **plus vite** : un niveau tous les trois ou quatre matchs.

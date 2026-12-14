@@ -36,12 +36,16 @@ ok('aucun défi en double', new Set(active().map((a) => a.quest.id)).size === AC
 ok('récompenses entre 15 et 30', QUESTS.every((q) => q.reward >= 15 && q.reward <= 30));
 
 // "Joue 3 matchs" is the one challenge every match advances: three matches
-// must finish it, pay it, and leave three challenges on the list.
+// must finish it, pay it, and leave three challenges on the list. The list is
+// seeded by hand here, because which three are drawn is random.
 wipe();
+localStorage.setItem('bm-quests', JSON.stringify([
+  { id: 'matchs3', n: 0 }, { id: 'buts5', n: 0 }, { id: 'tacles3', n: 0 },
+]));
 let paid = 0;
 let rounds = 0;
 let seen = false;
-for (let i = 0; i < 6 && !seen; i++) {
+for (let i = 0; i < 4 && !seen; i++) {
   const before = active().map((a) => a.quest.id);
   const r = finishMatch(newTally('normal', 2));
   rounds++;
@@ -59,6 +63,7 @@ ok('un défi se termine en quelques matchs', seen, `${rounds} matchs`);
 
 // A challenge never goes backwards, even after a lost match.
 wipe();
+localStorage.setItem('bm-quests', JSON.stringify([{ id: 'matchs3', n: 0 }]));
 finishMatch(newTally('normal', 2));
 const afterOne = active().find((a) => a.quest.id === 'matchs3')?.done ?? 0;
 const lost = newTally('normal', 2);
